@@ -251,7 +251,7 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 300));
       // La bannière ne s'affiche pas quand online : pas de texte hors-ligne
-      expect(find.text('Mode hors connexion — données locales'), findsNothing);
+      expect(find.text('Mode hors-ligne • Données en cache'), findsNothing);
     });
 
     testWidgets('affiche la bannière quand isOnlineProvider est false', (tester) async {
@@ -266,10 +266,10 @@ void main() {
               (ref) => Stream.value(false),
             ),
           ],
-          child: MaterialApp(
+          child: const MaterialApp(
             home: Scaffold(
               body: Stack(
-                children: const [
+                children: [
                   SizedBox(height: 200),
                   OfflineBannerWidget(),
                 ],
@@ -280,7 +280,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(
-        find.text('Mode hors connexion — données locales'),
+        find.text('Mode hors-ligne • Données en cache'),
         findsOneWidget,
       );
     });

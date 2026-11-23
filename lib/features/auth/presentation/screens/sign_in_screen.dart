@@ -9,6 +9,7 @@ import '../../../../core/widgets/mobi_button.dart';
 import '../../../../core/router/route_names.dart';
 import '../../../../core/utils/validators.dart';
 import '../../../../core/utils/snackbar_utils.dart';
+import '../../../../core/widgets/mobi_logo.dart';
 import '../providers/auth_providers.dart';
 import '../providers/auth_notifier.dart';
 
@@ -113,15 +114,12 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
               children: [
                 const SizedBox(height: AppDimensions.spacingXxl),
 
-                // Logo MOBI
+                // Logo MOBI haute définition
                 Center(
-                  child: Text(
-                    'MOBI',
-                    style: Theme.of(context).textTheme.displaySmall?.copyWith(
-                          color:       AppColors.primary,
-                          fontWeight:  FontWeight.w700,
-                          letterSpacing: 4,
-                        ),
+                  child: MobiLogo.horizontal(
+                    size: 42,
+                    isDark: Theme.of(context).brightness == Brightness.dark,
+                    showSubtitle: true,
                   ),
                 ),
                 const SizedBox(height: AppDimensions.spacingXxxl),

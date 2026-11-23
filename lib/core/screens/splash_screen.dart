@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../constants/app_colors.dart';
 import '../constants/app_strings.dart';
 import '../router/route_names.dart';
+import '../widgets/mobi_logo.dart';
 import '../../features/auth/presentation/providers/auth_providers.dart';
 import '../../features/auth/presentation/providers/auth_notifier.dart';
 
@@ -125,46 +126,16 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
                   opacity: _logoOpacity.value,
                   child: Transform.scale(scale: _scale.value, child: child),
                 ),
-                child: Column(
+                child: const Column(
                   children: [
-                    Container(
-                      width: 100,
-                      height: 100,
-                      decoration: BoxDecoration(
-                        gradient: const LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [AppColors.primary, AppColors.primaryLight],
-                        ),
-                        borderRadius: BorderRadius.circular(28),
-                        boxShadow: [
-                          BoxShadow(
-                            color: AppColors.primary.withValues(alpha: 0.4),
-                            blurRadius: 24,
-                            offset: const Offset(0, 8),
-                          ),
-                        ],
-                      ),
-                      child: const Center(
-                        child: Text(
-                          'M',
-                          style: TextStyle(
-                            fontFamily: 'Poppins',
-                            fontSize: 56,
-                            fontWeight: FontWeight.w700,
-                            color: Colors.white,
-                            height: 1.1,
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                    const Text(
+                    MobiLogo.splash(size: 104),
+                    SizedBox(height: 20),
+                    Text(
                       'MOBI',
                       style: TextStyle(
                         fontFamily: 'Poppins',
-                        fontSize: 36,
-                        fontWeight: FontWeight.w700,
+                        fontSize: 38,
+                        fontWeight: FontWeight.w900,
                         color: Colors.white,
                         letterSpacing: 6,
                       ),

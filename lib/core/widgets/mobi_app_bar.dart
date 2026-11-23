@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
-import '../constants/app_colors.dart';
-import '../constants/app_typography.dart';
+import 'mobi_logo.dart';
 
-/// AppBar standardisée MOBI
+/// AppBar standardisée MOBI avec support logo haute définition
 class MobiAppBar extends StatelessWidget implements PreferredSizeWidget {
   final String? title;
   final bool showLogo;
@@ -29,11 +28,13 @@ class MobiAppBar extends StatelessWidget implements PreferredSizeWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return AppBar(
       leading: leading,
       centerTitle: centerTitle,
       title: showLogo
-          ? const _MobiLogoText()
+          ? MobiLogo.horizontal(size: 32, isDark: isDark)
           : (title != null ? Text(title!) : null),
       actions: actions,
     );
@@ -41,38 +42,4 @@ class MobiAppBar extends StatelessWidget implements PreferredSizeWidget {
 
   @override
   Size get preferredSize => const Size.fromHeight(kToolbarHeight);
-}
-
-class _MobiLogoText extends StatelessWidget {
-  const _MobiLogoText();
-
-  @override
-  Widget build(BuildContext context) {
-    return RichText(
-      text: const TextSpan(
-        children: [
-          TextSpan(
-            text: 'M',
-            style: TextStyle(
-              fontFamily: AppTypography.fontFamily,
-              fontSize: 24,
-              fontWeight: FontWeight.w700,
-              color: AppColors.primary,
-              letterSpacing: 1,
-            ),
-          ),
-          TextSpan(
-            text: 'OBI',
-            style: TextStyle(
-              fontFamily: AppTypography.fontFamily,
-              fontSize: 24,
-              fontWeight: FontWeight.w700,
-              color: AppColors.neutral900,
-              letterSpacing: 1,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }

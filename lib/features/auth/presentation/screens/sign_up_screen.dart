@@ -9,6 +9,7 @@ import '../../../../core/widgets/mobi_button.dart';
 import '../../../../core/router/route_names.dart';
 import '../../../../core/utils/validators.dart';
 import '../../../../core/utils/snackbar_utils.dart';
+import '../../../../core/widgets/mobi_logo.dart';
 import '../providers/auth_providers.dart';
 import '../providers/auth_notifier.dart';
 
@@ -145,6 +146,14 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const SizedBox(height: AppDimensions.spacingM),
+                Center(
+                  child: MobiLogo.horizontal(
+                    size: 38,
+                    isDark: Theme.of(context).brightness == Brightness.dark,
+                    showSubtitle: true,
+                  ),
+                ),
+                const SizedBox(height: AppDimensions.spacingXxl),
                 Text(AppStrings.createAccount,
                     style: Theme.of(context).textTheme.headlineMedium),
                 const SizedBox(height: AppDimensions.spacingS),
