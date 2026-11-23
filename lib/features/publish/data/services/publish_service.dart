@@ -1,0 +1,193 @@
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:uuid/uuid.dart';
+import '../../../../core/services/media_service.dart';
+import '../../../../shared/models/post.dart';
+
+/// Service gérant l'upload vers Supabase Storage et l'enregistrement
+/// de la publication et de ses médias dans PostgreSQL.
+class PublishService {
+  PublishService._();
+  static final PublishService instance = PublishService._();
+
+  SupabaseClient get _client => Supabase.instance.client;
+  final Uuid _uuid = const Uuid();
+
+  /// Publie un nouveau post avec ses médias optimisés.
+  /// Notifie l'avancement via [onProgress] (0.0 -> 1.0).
+  Future<Post> createPost({
+    required String placeName,
+    required String title,
+    String? description,
+    required String city,
+    int? categoryId,
+    double? latitude,
+    double? longitude,
+    required List<ProcessedMedia> mediaList,
+    void Function(double progress)? onProgress,
+    bool Function()? isCancelled,
+  }) async {
+    final user = _client.auth.currentUser;
+    if (user == null) {
+      throw Exception('Vous devez être connecté pour publier.');
+    }
+
+    if (mediaList.isEmpty) {
+      throw Exception('Veuillez ajouter au moins une photo ou une vidéo.');
+    }
+
+    final postId = _uuid.v4();
+    onProgress?.call(0.05);
+
+    // 1. Enregistrement ou mise à jour du lieu dans 'places'
+    String? placeId;
+    try {
+      final existingPlace = await _client
+          .from('places')
+          .select('id')
+          .eq('name', placeName.trim())
+          .eq('city', city.trim())
+          .maybeSingle();
+
+      if (existingPlace != null) {
+        placeId = existingPlace['id'] as String;
+      } else {
+        final newPlace = await _client
+            .from('places')
+            .insert({
+              'name':        placeName.trim(),
+              'category_id': categoryId,
+              'city':        city.trim(),
+              'latitude':    latitude,
+              'longitude':   longitude,
+              'created_by':  user.id,
+            })
+            .select('id')
+            .single();
+        placeId = newPlace['id'] as String;
+      }
+    } catch (_) {
+      // Si la création du lieu échoue, on continue sans bloquer la publication
+    }
+
+    if (isCancelled?.call() == true) {
+      throw Exception('Publication annulée.');
+    }
+    onProgress?.call(0.15);
+
+    // 2. Upload des fichiers médias vers Supabase Storage
+    final List<Map<String, dynamic>> uploadedMediaJson = [];
+    final totalSteps = mediaList.length;
+
+    for (int i = 0; i < mediaList.length; i++) {
+      if (isCancelled?.call() == true) {
+        throw Exception('Publication annulée.');
+      }
+
+      final media = mediaList[i];
+      final mediaId = _uuid.v4();
+      final ext = media.isVideo ? 'mp4' : 'jpg';
+      final storagePath = '${user.id}/$postId/$mediaId.$ext';
+
+      // Upload du fichier principal
+      await _client.storage.from('posts').upload(
+            storagePath,
+            media.file,
+            fileOptions: FileOptions(
+              contentType: media.isVideo ? 'video/mp4' : 'image/jpeg',
+              upsert: true,
+            ),
+          );
+
+      final mediaUrl = _client.storage.from('posts').getPublicUrl(storagePath);
+
+      // Upload de la miniature si disponible
+      String? thumbUrl;
+      if (media.thumbnailFile != null) {
+        final thumbPath = '${user.id}/$postId/${mediaId}_thumb.jpg';
+        await _client.storage.from('posts').upload(
+              thumbPath,
+              media.thumbnailFile!,
+              fileOptions: const FileOptions(
+                contentType: 'image/jpeg',
+                upsert: true,
+              ),
+            );
+        thumbUrl = _client.storage.from('posts').getPublicUrl(thumbPath);
+      }
+
+      uploadedMediaJson.add({
+        'id':               mediaId,
+        'post_id':          postId,
+        'media_type':       media.mediaType.toDbString(),
+        'url':              mediaUrl,
+        'thumbnail_url':    thumbUrl,
+        'width':            media.width,
+        'height':           media.height,
+        'duration_seconds': media.durationSeconds,
+        'file_size_bytes':  media.fileSizeBytes,
+        'sort_order':       i,
+      });
+
+      final currentRatio = 0.15 + (0.70 * ((i + 1) / totalSteps));
+      onProgress?.call(currentRatio);
+    }
+
+    if (isCancelled?.call() == true) {
+      throw Exception('Publication annulée.');
+    }
+
+    // 3. Insertion de la publication dans 'posts'
+    final postInsertData = {
+      'id':           postId,
+      'user_id':      user.id,
+      'place_id':     placeId,
+      'place_name':   placeName.trim(),
+      'title':        title.trim(),
+      'description':  description?.trim().isNotEmpty == true ? description!.trim() : null,
+      'city':         city.trim(),
+      'category_id':  categoryId,
+      'latitude':     latitude,
+      'longitude':    longitude,
+      'is_published': true,
+    };
+
+    final postResponse =
+        await _client.from('posts').insert(postInsertData).select().single();
+
+    onProgress?.call(0.90);
+
+    // 4. Insertion des métadonnées des médias dans 'post_media'
+    if (uploadedMediaJson.isNotEmpty) {
+      await _client.from('post_media').insert(uploadedMediaJson);
+    }
+
+    onProgress?.call(1.0);
+
+    return Post.fromJson(Map<String, dynamic>.from(postResponse as Map));
+  }
+
+  // ── Suppression d'une publication par son auteur ─────────────
+  Future<void> deletePost(String postId) async {
+    final user = _client.auth.currentUser;
+    if (user == null) throw Exception('Non connecté.');
+
+    // RLS garantit que seul l'auteur peut supprimer
+    await _client.from('posts').delete().eq('id', postId).eq('user_id', user.id);
+  }
+
+  // ── Modification de la description/titre ─────────────────────
+  Future<void> updatePost({
+    required String postId,
+    required String title,
+    String? description,
+  }) async {
+    final user = _client.auth.currentUser;
+    if (user == null) throw Exception('Non connecté.');
+
+    await _client.from('posts').update({
+      'title':       title.trim(),
+      'description': description?.trim(),
+      'updated_at':  DateTime.now().toIso8601String(),
+    }).eq('id', postId).eq('user_id', user.id);
+  }
+}

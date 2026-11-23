@@ -1,0 +1,319 @@
+import 'dart:async';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../../core/config/app_config.dart';
+import '../../../../shared/models/chat_message.dart';
+import '../../../../shared/models/conversation.dart';
+import '../../../../shared/models/user_profile.dart';
+
+/// Données de démonstration pour le mode déconnecté / visiteur
+final List<Conversation> sampleConversations = [
+  Conversation(
+    id: 'conv-demo-1',
+    otherParticipant: UserProfile(
+      id: 'user-demo-1',
+      username: 'samuel_etoo',
+      displayName: 'Samuel E.',
+      city: 'Douala',
+      country: 'CM',
+      avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&q=80',
+      createdAt: DateTime.now().subtract(const Duration(days: 30)),
+      updatedAt: DateTime.now(),
+    ),
+    lastMessage: 'Je te conseille vivement la plage de Grand Batanga !',
+    lastMessageAt: DateTime.now().subtract(const Duration(minutes: 25)),
+    unreadCount: 1,
+    updatedAt: DateTime.now().subtract(const Duration(minutes: 25)),
+  ),
+  Conversation(
+    id: 'conv-demo-2',
+    otherParticipant: UserProfile(
+      id: 'user-demo-2',
+      username: 'carine_mobi',
+      displayName: 'Carine Ngo',
+      city: 'Yaoundé',
+      country: 'CM',
+      avatarUrl: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=400&q=80',
+      createdAt: DateTime.now().subtract(const Duration(days: 60)),
+      updatedAt: DateTime.now(),
+    ),
+    lastMessage: 'Le restaurant à Bonapriso était super.',
+    lastMessageAt: DateTime.now().subtract(const Duration(hours: 3)),
+    unreadCount: 0,
+    updatedAt: DateTime.now().subtract(const Duration(hours: 3)),
+  ),
+];
+
+final List<ChatMessage> sampleMessages = [
+  ChatMessage(
+    id: 'msg-demo-1',
+    conversationId: 'conv-demo-1',
+    senderId: 'user-demo-1',
+    content: 'Bonjour ! Tu cherches un bon endroit à visiter à Kribi ?',
+    isRead: true,
+    createdAt: DateTime.now().subtract(const Duration(minutes: 40)),
+    isMine: false,
+  ),
+  ChatMessage(
+    id: 'msg-demo-2',
+    conversationId: 'conv-demo-1',
+    senderId: 'current-user-id',
+    content: 'Oui tout à fait, surtout des plages calmes et propres.',
+    isRead: true,
+    createdAt: DateTime.now().subtract(const Duration(minutes: 32)),
+    isMine: true,
+  ),
+  ChatMessage(
+    id: 'msg-demo-3',
+    conversationId: 'conv-demo-1',
+    senderId: 'user-demo-1',
+    content: 'Je te conseille vivement la plage de Grand Batanga !',
+    isRead: false,
+    createdAt: DateTime.now().subtract(const Duration(minutes: 25)),
+    isMine: false,
+  ),
+];
+
+/// Service gérant la messagerie privée entre membres
+class ChatService {
+  ChatService._();
+  static final ChatService instance = ChatService._();
+
+  SupabaseClient? get _clientSafe {
+    try {
+      return Supabase.instance.client;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  SupabaseClient get _client => Supabase.instance.client;
+
+  /// Récupère la liste des conversations de l'utilisateur connecté
+  Future<List<Conversation>> getConversations() async {
+    final client = _clientSafe;
+    if (client == null) return sampleConversations;
+
+    final user = client.auth.currentUser;
+    if (user == null) return sampleConversations;
+
+    try {
+      // 1. Récupérer les ID des conversations de l'utilisateur
+      final partsRes = await client
+          .from('conversation_participants')
+          .select('conversation_id, last_read_at')
+          .eq('user_id', user.id)
+          .timeout(const Duration(seconds: 5));
+
+      final partsList = partsRes as List<dynamic>;
+      if (partsList.isEmpty) return [];
+
+      final convIds = partsList.map((p) => p['conversation_id'] as String).toList();
+
+      // 2. Pour chaque conversation, récupérer l'autre participant et le dernier message
+      final conversations = <Conversation>[];
+
+      for (final convId in convIds) {
+        try {
+          // Trouver l'autre participant
+          final otherPartRes = await _client
+              .from('conversation_participants')
+              .select('user_id, profiles(*)')
+              .eq('conversation_id', convId)
+              .neq('user_id', user.id)
+              .maybeSingle()
+              .timeout(const Duration(seconds: 4));
+
+          if (otherPartRes == null || otherPartRes['profiles'] == null) continue;
+
+          final otherProfile = UserProfile.fromJson(
+            Map<String, dynamic>.from(otherPartRes['profiles'] as Map),
+          );
+
+          // Récupérer le dernier message
+          final lastMsgRes = await _client
+              .from('messages')
+              .select()
+              .eq('conversation_id', convId)
+              .order('created_at', ascending: false)
+              .limit(1)
+              .maybeSingle()
+              .timeout(const Duration(seconds: 4));
+
+          // Compter les messages non lus
+          final unreadRes = await _client
+              .from('messages')
+              .select('id')
+              .eq('conversation_id', convId)
+              .eq('is_read', false)
+              .neq('sender_id', user.id)
+              .timeout(const Duration(seconds: 4));
+
+          final unreadCount = (unreadRes as List<dynamic>).length;
+
+          conversations.add(
+            Conversation(
+              id: convId,
+              otherParticipant: otherProfile,
+              lastMessage: lastMsgRes?['content'] as String?,
+              lastMessageAt: lastMsgRes != null
+                  ? DateTime.parse(lastMsgRes['created_at'] as String)
+                  : DateTime.now(),
+              unreadCount: unreadCount,
+              updatedAt: lastMsgRes != null
+                  ? DateTime.parse(lastMsgRes['created_at'] as String)
+                  : DateTime.now(),
+            ),
+          );
+        } catch (_) {}
+      }
+
+      // Trier par message le plus récent
+      conversations.sort((a, b) => b.lastMessageAt.compareTo(a.lastMessageAt));
+      return conversations;
+    } catch (_) {
+      return sampleConversations;
+    }
+  }
+
+  /// Récupère ou crée une conversation avec un autre utilisateur
+  Future<String> getOrCreateConversation(String otherUserId) async {
+    if (!AppConfig.isConfigured) return 'conv-demo-1';
+
+    final user = _client.auth.currentUser;
+    if (user == null) throw Exception('Vous devez être connecté.');
+
+    if (user.id == otherUserId) {
+      throw Exception('Impossible de créer une conversation avec soi-même.');
+    }
+
+    try {
+      // 1. Chercher si une conversation commune existe déjà
+      final myConvs = await _client
+          .from('conversation_participants')
+          .select('conversation_id')
+          .eq('user_id', user.id);
+
+      final myConvIds = (myConvs as List<dynamic>)
+          .map((c) => c['conversation_id'] as String)
+          .toList();
+
+      if (myConvIds.isNotEmpty) {
+        final existing = await _client
+            .from('conversation_participants')
+            .select('conversation_id')
+            .inFilter('conversation_id', myConvIds)
+            .eq('user_id', otherUserId)
+            .maybeSingle();
+
+        if (existing != null) {
+          return existing['conversation_id'] as String;
+        }
+      }
+
+      // 2. Créer une nouvelle conversation
+      final newConv = await _client
+          .from('conversations')
+          .insert({})
+          .select('id')
+          .single();
+
+      final convId = newConv['id'] as String;
+
+      // 3. Ajouter les 2 participants
+      await _client.from('conversation_participants').insert([
+        {'conversation_id': convId, 'user_id': user.id},
+        {'conversation_id': convId, 'user_id': otherUserId},
+      ]);
+
+      return convId;
+    } catch (e) {
+      throw Exception('Impossible de démarrer la conversation : $e');
+    }
+  }
+
+  /// Récupère les messages d'une conversation
+  Future<List<ChatMessage>> getMessages(String conversationId, {int limit = 50}) async {
+    if (!AppConfig.isConfigured) return sampleMessages;
+
+    final user = _client.auth.currentUser;
+    final currentUserId = user?.id;
+
+    try {
+      final response = await _client
+          .from('messages')
+          .select('*, profiles(*)')
+          .eq('conversation_id', conversationId)
+          .order('created_at', ascending: true)
+          .limit(limit)
+          .timeout(const Duration(seconds: 6));
+
+      final list = response as List<dynamic>;
+      return list.map((json) {
+        return ChatMessage.fromJson(
+          Map<String, dynamic>.from(json as Map),
+          currentUserId: currentUserId,
+        );
+      }).toList();
+    } catch (_) {
+      return sampleMessages;
+    }
+  }
+
+  /// Envoie un nouveau message
+  Future<ChatMessage> sendMessage({
+    required String conversationId,
+    required String content,
+  }) async {
+    if (!AppConfig.isConfigured) {
+      return ChatMessage(
+        id: 'msg-local-${DateTime.now().millisecondsSinceEpoch}',
+        conversationId: conversationId,
+        senderId: 'current-user-id',
+        content: content,
+        isRead: false,
+        createdAt: DateTime.now(),
+        isMine: true,
+      );
+    }
+
+    final user = _client.auth.currentUser;
+    if (user == null) throw Exception('Vous devez être connecté.');
+
+    final response = await _client
+        .from('messages')
+        .insert({
+          'conversation_id': conversationId,
+          'sender_id': user.id,
+          'content': content.trim(),
+        })
+        .select('*, profiles(*)')
+        .single();
+
+    return ChatMessage.fromJson(
+      Map<String, dynamic>.from(response as Map),
+      currentUserId: user.id,
+    );
+  }
+
+  /// Marque une conversation comme lue
+  Future<void> markConversationAsRead(String conversationId) async {
+    if (!AppConfig.isConfigured) return;
+
+    final user = _client.auth.currentUser;
+    if (user == null) return;
+
+    try {
+      await _client
+          .from('messages')
+          .update({'is_read': true})
+          .eq('conversation_id', conversationId)
+          .neq('sender_id', user.id);
+
+      await _client
+          .from('conversation_participants')
+          .update({'last_read_at': DateTime.now().toIso8601String()})
+          .eq('conversation_id', conversationId)
+          .eq('user_id', user.id);
+    } catch (_) {}
+  }
+}

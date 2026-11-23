@@ -1,0 +1,20 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "MOBI (Mode Visiteur / Démo)",
+      "request": "launch",
+      "type": "dart"
+    },
+    {
+      "name": "MOBI (Avec Supabase)",
+      "request": "launch",
+      "type": "dart",
+      "args": [
+        "--dart-define=SUPABASE_URL=https://erqjdmogzcshadupdfzl.supabase.co",
+        "--dart-define=SUPABASE_ANON_KEY=sb_publishable_96fW5zRDc5xN9PYiZcXqYQ_AcGSnbPa",
+        "--dart-define=GOOGLE_WEB_CLIENT_ID=244627022758-tf9ad4r3i79ivjje7t2galq7bkg9st37.apps.googleusercontent.com"
+      ]
+    }
+  ]
+}
