@@ -302,12 +302,16 @@ class _PublishScreenState extends ConsumerState<PublishScreen> {
 
                 // ── Ville ─────────────────────────────────────────
                 DropdownButtonFormField<String>(
+                  key: ValueKey(_city),
                   initialValue: _city,
                   decoration: const InputDecoration(
                     labelText: 'Ville au Cameroun',
                     prefixIcon: Icon(Icons.location_city_rounded),
                   ),
-                  items: AppStrings.cameroonCities.map((c) {
+                  items: {
+                    ...AppStrings.cameroonCities,
+                    if (_city.isNotEmpty) _city,
+                  }.map((c) {
                     return DropdownMenuItem<String>(
                       value: c,
                       child: Text(c),
@@ -342,8 +346,8 @@ class _PublishScreenState extends ConsumerState<PublishScreen> {
                         style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
                     subtitle: Text(
                       state.attachLocation && state.location != null
-                          ? 'Position détectée : ${state.location}'
-                          : 'Permet aux membres de trouver facilement ce lieu',
+                          ? 'Position et ville détectées : ${state.location!.city ?? _city} (${state.location!.latitude.toStringAsFixed(4)}, ${state.location!.longitude.toStringAsFixed(4)})'
+                          : 'Détection automatique de la position et de la ville',
                       style: const TextStyle(fontSize: 12),
                     ),
                     secondary: Icon(
@@ -354,7 +358,24 @@ class _PublishScreenState extends ConsumerState<PublishScreen> {
                     activeThumbColor: AppColors.primary,
                     onChanged: state.isUploading
                         ? null
-                        : (_) => ref.read(publishProvider.notifier).toggleLocation(),
+                        : (_) async {
+                            final messenger = ScaffoldMessenger.of(context);
+                            await ref.read(publishProvider.notifier).toggleLocation();
+                            if (!mounted) return;
+                            final loc = ref.read(publishProvider).location;
+                            if (loc?.city != null) {
+                              final detectedCity = loc!.city!;
+                              setState(() {
+                                _city = detectedCity;
+                              });
+                              messenger.showSnackBar(
+                                SnackBar(
+                                  content: Text('Position GPS et ville détectée : $detectedCity'),
+                                  backgroundColor: AppColors.primary,
+                                ),
+                              );
+                            }
+                          },
                   ),
                 ),
 

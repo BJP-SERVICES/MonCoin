@@ -6,6 +6,8 @@ import 'package:timeago/timeago.dart' as timeago;
 import 'package:video_player/video_player.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_dimensions.dart';
+import '../../../../core/router/route_names.dart';
+import '../../../../core/services/location_service.dart';
 import '../../../../core/widgets/member_action_sheet.dart';
 import '../../../../shared/models/post.dart';
 import '../../../../shared/models/content_report.dart';
@@ -105,27 +107,36 @@ class _PostCardState extends ConsumerState<PostCard> {
                     ],
                   ),
                 ),
-                // Badge du lieu
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: AppColors.primarySurface,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(Icons.place_rounded, size: 12, color: AppColors.primary),
-                      const SizedBox(width: 4),
-                      Text(
-                        post.placeName,
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.primary,
+                // Badge interactif du lieu & localisation
+                InkWell(
+                  onTap: () => _showLocationSheet(context, post),
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: AppColors.primarySurface,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.place_rounded, size: 14, color: AppColors.primary),
+                        const SizedBox(width: 4),
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 120),
+                          child: Text(
+                            post.placeName,
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.primary,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
                 if (post.author != null) ...[
@@ -379,7 +390,18 @@ class _PostCardState extends ConsumerState<PostCard> {
       ),
     );
   }
+
+  void _showLocationSheet(BuildContext context, Post post) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => _LocationDetailSheet(post: post),
+    );
   }
+}
 
 // ── Widget Lecteur Vidéo Inline ──────────────────────────────────
 class _VideoPlayerWidget extends StatefulWidget {
@@ -458,6 +480,208 @@ class _VideoPlayerWidgetState extends State<_VideoPlayerWidget> {
               child: const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 36),
             ),
         ],
+      ),
+    );
+  }
+}
+
+// ── Feuille modale de localisation & itinéraire ──────────────────
+class _LocationDetailSheet extends StatefulWidget {
+  final Post post;
+  const _LocationDetailSheet({required this.post});
+
+  @override
+  State<_LocationDetailSheet> createState() => _LocationDetailSheetState();
+}
+
+class _LocationDetailSheetState extends State<_LocationDetailSheet> {
+  String? _distanceText;
+  bool _loadingDistance = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _calculateDistance();
+  }
+
+  Future<void> _calculateDistance() async {
+    final post = widget.post;
+    double? destLat = post.latitude;
+    double? destLng = post.longitude;
+
+    if ((destLat == null || destLng == null) && post.city.isNotEmpty) {
+      final cityCoords = LocationService.cameroonCityCoordinates[post.city];
+      if (cityCoords != null) {
+        destLat = cityCoords[0];
+        destLng = cityCoords[1];
+      }
+    }
+
+    if (destLat == null || destLng == null) {
+      if (mounted) setState(() => _loadingDistance = false);
+      return;
+    }
+
+    final loc = await LocationService.instance.getCurrentLocation();
+    if (mounted) {
+      setState(() {
+        if (loc != null) {
+          final meters = LocationService.instance.calculateDistanceMeters(
+            loc.latitude,
+            loc.longitude,
+            destLat!,
+            destLng!,
+          );
+          _distanceText = LocationService.instance.formatDistance(meters);
+        }
+        _loadingDistance = false;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final post = widget.post;
+    double? destLat = post.latitude;
+    double? destLng = post.longitude;
+
+    if ((destLat == null || destLng == null) && post.city.isNotEmpty) {
+      final cityCoords = LocationService.cameroonCityCoordinates[post.city];
+      if (cityCoords != null) {
+        destLat = cityCoords[0];
+        destLng = cityCoords[1];
+      }
+    }
+
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: AppColors.primary.withValues(alpha: 0.12),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.place_rounded, color: AppColors.primary, size: 28),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        post.placeName,
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                          fontFamily: 'Poppins',
+                        ),
+                      ),
+                      Text(
+                        post.city,
+                        style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.close_rounded),
+                  onPressed: () => Navigator.pop(context),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+
+            // Distance calculée en direct
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: AppColors.surfaceVariant,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.near_me_rounded, size: 18, color: AppColors.primary),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      _loadingDistance
+                          ? 'Calcul de la distance depuis votre position...'
+                          : (_distanceText != null
+                              ? 'Distance actuelle : $_distanceText de vous'
+                              : 'Coordonnées : ${destLat?.toStringAsFixed(4) ?? "?"}, ${destLng?.toStringAsFixed(4) ?? "?"}'),
+                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 20),
+
+            // Boutons d'actions
+            Row(
+              children: [
+                if (destLat != null && destLng != null) ...[
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      icon: const Icon(Icons.directions_rounded),
+                      label: const Text('Itinéraire GPS'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primary,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      onPressed: () {
+                        Navigator.pop(context);
+                        LocationService.instance.openDirections(
+                          latitude: destLat!,
+                          longitude: destLng!,
+                          placeName: '${post.placeName}, ${post.city}',
+                        );
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                ],
+                Expanded(
+                  child: OutlinedButton.icon(
+                    icon: const Icon(Icons.map_rounded),
+                    label: const Text('Voir sur la carte'),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    onPressed: () {
+                      Navigator.pop(context);
+                      context.go(RouteNames.explore);
+                    },
+                  ),
+                ),
+              ],
+            ),
+            if (post.placeId != null) ...[
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                child: TextButton.icon(
+                  icon: const Icon(Icons.arrow_forward_rounded, size: 16),
+                  label: const Text('Consulter la fiche complète du lieu'),
+                  onPressed: () {
+                    Navigator.pop(context);
+                    context.push(RouteNames.placeDetailPath(post.placeId!));
+                  },
+                ),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }

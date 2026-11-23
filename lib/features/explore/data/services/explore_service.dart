@@ -221,6 +221,40 @@ class ExploreService {
           .timeout(const Duration(seconds: 5));
 
       if (placeRes == null) {
+        // Tentative de récupération depuis la table posts pour éviter "Lieu introuvable"
+        try {
+          final postRes = await _client
+              .from('posts')
+              .select('*, post_media(*), categories(*)')
+              .or('id.eq.$placeId,place_id.eq.$placeId')
+              .limit(1)
+              .maybeSingle();
+
+          if (postRes != null) {
+            final pMap = Map<String, dynamic>.from(postRes as Map);
+            final placeName = pMap['place_name'] as String? ?? 'Lieu MOBI';
+            final city = pMap['city'] as String? ?? 'Cameroun';
+            final lat = (pMap['latitude'] as num?)?.toDouble();
+            final lng = (pMap['longitude'] as num?)?.toDouble();
+            final mediaList = pMap['post_media'] as List<dynamic>? ?? [];
+            final cover = mediaList.isNotEmpty
+                ? (mediaList.first['url'] ?? mediaList.first['thumbnail_url']) as String?
+                : null;
+
+            final dynamicPlace = Place(
+              id: placeId,
+              name: placeName,
+              city: city,
+              latitude: lat,
+              longitude: lng,
+              coverImageUrl: cover,
+              createdAt: DateTime.now(),
+              updatedAt: DateTime.now(),
+            );
+            return PlaceDetails(place: dynamicPlace, posts: []);
+          }
+        } catch (_) {}
+
         if (sample != null) return PlaceDetails(place: sample, posts: []);
         return null;
       }

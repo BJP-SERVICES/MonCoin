@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:go_router/go_router.dart';
-import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_dimensions.dart';
 import '../../../../core/router/route_names.dart';
+import '../../../../core/services/location_service.dart';
 import '../../../../core/widgets/mobi_button.dart';
 import '../../../../core/widgets/member_action_sheet.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
@@ -383,11 +383,9 @@ class PlaceDetailScreen extends ConsumerWidget {
   }
 
   Future<void> _openGpsDirections(double lat, double lng) async {
-    final uri = Uri.parse(
-      'https://www.google.com/maps/dir/?api=1&destination=$lat,$lng',
+    await LocationService.instance.openDirections(
+      latitude: lat,
+      longitude: lng,
     );
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
-    }
   }
 }
