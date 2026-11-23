@@ -130,7 +130,18 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
                         separatorBuilder: (_, __) => const SizedBox(height: 16),
                         itemBuilder: (ctx, index) {
                           final comment = commentsState.comments[index];
-                          return _CommentTile(comment: comment);
+                          return _CommentTile(
+                            comment: comment,
+                            isAuth: isAuth,
+                            onVote: (targetVote) {
+                              ref
+                                  .read(commentsProvider(widget.postId).notifier)
+                                  .voteComment(
+                                    commentId: comment.id,
+                                    targetVote: targetVote,
+                                  );
+                            },
+                          );
                         },
                       ),
           ),
@@ -193,7 +204,14 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
 
 class _CommentTile extends StatelessWidget {
   final Comment comment;
-  const _CommentTile({required this.comment});
+  final bool isAuth;
+  final ValueChanged<int> onVote;
+
+  const _CommentTile({
+    required this.comment,
+    required this.isAuth,
+    required this.onVote,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -244,6 +262,91 @@ class _CommentTile extends StatelessWidget {
               Text(
                 comment.content,
                 style: const TextStyle(fontSize: 14, height: 1.3),
+              ),
+              const SizedBox(height: 6),
+              // Boutons Pouce Haut (Aimer) et Pouce Bas (Ne pas aimer)
+              Row(
+                children: [
+                  // Pouce Haut
+                  InkWell(
+                    borderRadius: BorderRadius.circular(16),
+                    onTap: () {
+                      if (!isAuth) {
+                        MemberActionSheet.show(context, featureTitle: 'Aimer un commentaire');
+                        return;
+                      }
+                      onVote(1);
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            comment.isUpvoted
+                                ? Icons.thumb_up_rounded
+                                : Icons.thumb_up_outlined,
+                            size: 15,
+                            color: comment.isUpvoted
+                                ? AppColors.primary
+                                : AppColors.neutral500,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            comment.upvotesCount > 0 ? '${comment.upvotesCount}' : 'J\'aime',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: comment.isUpvoted ? FontWeight.bold : FontWeight.w500,
+                              color: comment.isUpvoted
+                                  ? AppColors.primary
+                                  : AppColors.neutral600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  // Pouce Bas
+                  InkWell(
+                    borderRadius: BorderRadius.circular(16),
+                    onTap: () {
+                      if (!isAuth) {
+                        MemberActionSheet.show(context, featureTitle: 'Ne pas aimer un commentaire');
+                        return;
+                      }
+                      onVote(-1);
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            comment.isDownvoted
+                                ? Icons.thumb_down_rounded
+                                : Icons.thumb_down_outlined,
+                            size: 15,
+                            color: comment.isDownvoted
+                                ? AppColors.error
+                                : AppColors.neutral500,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            comment.downvotesCount > 0 ? '${comment.downvotesCount}' : 'J\'aime pas',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: comment.isDownvoted ? FontWeight.bold : FontWeight.w500,
+                              color: comment.isDownvoted
+                                  ? AppColors.error
+                                  : AppColors.neutral600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),

@@ -15,6 +15,7 @@ import '../../../../shared/models/post_media.dart';
 import '../../../../shared/models/user_profile.dart';
 import '../../../../shared/models/content_report.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
+import '../../../profile/presentation/providers/follow_provider.dart';
 import '../../../messaging/data/services/chat_service.dart';
 import '../../../moderation/presentation/widgets/report_dialog.dart';
 import '../providers/feed_notifier.dart';
@@ -246,25 +247,27 @@ class _PostCardState extends ConsumerState<PostCard> {
                     itemBuilder: (ctx, idx) {
                       final media = post.media[idx];
                       if (media.isVideo) {
-                        return _VideoPlayerWidget(url: media.url);
+                        return _VideoPlayerWidget(
+                          url: media.url,
+                          onDoubleTapLike: () {
+                            if (!isAuth) {
+                              MemberActionSheet.show(context, featureTitle: 'Aimer une vidéo');
+                              return;
+                            }
+                            ref.read(feedProvider.notifier).doubleTapLike(post.id);
+                          },
+                        );
                       }
-                      return GestureDetector(
+                      return _PhotoCarouselItem(
+                        imageUrl: media.url,
                         onTap: () => _openFullScreenGallery(context, post.media, idx),
-                        child: CachedNetworkImage(
-                          imageUrl: media.url,
-                          fit: BoxFit.cover,
-                          width: double.infinity,
-                          placeholder: (_, __) => Container(
-                            color: AppColors.surfaceVariant,
-                            child: const Center(
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            ),
-                          ),
-                          errorWidget: (_, __, ___) => Container(
-                            color: AppColors.surfaceVariant,
-                            child: const Icon(Icons.broken_image_rounded, size: 40),
-                          ),
-                        ),
+                        onDoubleTapLike: () {
+                          if (!isAuth) {
+                            MemberActionSheet.show(context, featureTitle: 'Aimer une photo');
+                            return;
+                          }
+                          ref.read(feedProvider.notifier).doubleTapLike(post.id);
+                        },
                       );
                     },
                   ),
@@ -482,147 +485,239 @@ class _PostCardState extends ConsumerState<PostCard> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 40,
-                height: 4,
-                margin: const EdgeInsets.only(bottom: 16),
-                decoration: BoxDecoration(
-                  color: Colors.grey[300],
-                  borderRadius: BorderRadius.circular(2),
-                ),
+      builder: (ctx) => _AuthorProfileSheetContent(
+        author: author,
+        onOpenAvatar: (url, name) => _openAvatarFullScreen(context, url, name),
+      ),
+    );
+  }
+}
+
+// ── Feuille de Profil Auteur avec Abonnements & Chat Direct ──────
+class _AuthorProfileSheetContent extends ConsumerStatefulWidget {
+  final UserProfile author;
+  final void Function(String? url, String name) onOpenAvatar;
+
+  const _AuthorProfileSheetContent({
+    required this.author,
+    required this.onOpenAvatar,
+  });
+
+  @override
+  ConsumerState<_AuthorProfileSheetContent> createState() => _AuthorProfileSheetContentState();
+}
+
+class _AuthorProfileSheetContentState extends ConsumerState<_AuthorProfileSheetContent> {
+  int _followersDelta = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final author = widget.author;
+    final isAuth = ref.watch(isAuthenticatedProvider);
+    final myProfile = ref.watch(currentProfileProvider);
+    final isMe = myProfile != null && myProfile.id == author.id;
+    final followState = ref.watch(followNotifierProvider(author.id));
+
+    final displayedFollowers = (author.followersCount + _followersDelta).clamp(0, 999999);
+
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 40,
+              height: 4,
+              margin: const EdgeInsets.only(bottom: 16),
+              decoration: BoxDecoration(
+                color: Colors.grey[300],
+                borderRadius: BorderRadius.circular(2),
               ),
-              GestureDetector(
-                onTap: () => _openAvatarFullScreen(context, author.avatarUrl, author.displayName),
-                child: Stack(
-                  alignment: Alignment.bottomRight,
-                  children: [
-                    CircleAvatar(
-                      radius: 46,
-                      backgroundColor: AppColors.primarySurface,
-                      backgroundImage: author.avatarUrl != null
-                          ? CachedNetworkImageProvider(author.avatarUrl!)
-                          : null,
-                      child: author.avatarUrl == null
-                          ? Text(
-                              author.displayName.isNotEmpty ? author.displayName[0].toUpperCase() : 'M',
-                              style: const TextStyle(fontSize: 32, fontWeight: FontWeight.bold, color: AppColors.primary),
-                            )
-                          : null,
-                    ),
-                    if (author.avatarUrl != null)
-                      Container(
-                        padding: const EdgeInsets.all(4),
-                        decoration: const BoxDecoration(
-                          color: AppColors.primary,
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(Icons.zoom_in_rounded, size: 16, color: Colors.white),
-                      ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
+            ),
+            GestureDetector(
+              onTap: () => widget.onOpenAvatar(author.avatarUrl, author.displayName),
+              child: Stack(
+                alignment: Alignment.bottomRight,
                 children: [
-                  Text(
-                    author.displayName,
-                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, fontFamily: 'Poppins'),
+                  CircleAvatar(
+                    radius: 46,
+                    backgroundColor: AppColors.primarySurface,
+                    backgroundImage: author.avatarUrl != null
+                        ? CachedNetworkImageProvider(author.avatarUrl!)
+                        : null,
+                    child: author.avatarUrl == null
+                        ? Text(
+                            author.displayName.isNotEmpty ? author.displayName[0].toUpperCase() : 'M',
+                            style: const TextStyle(fontSize: 32, fontWeight: FontWeight.bold, color: AppColors.primary),
+                          )
+                        : null,
                   ),
-                  if (author.isVerified) ...[
-                    const SizedBox(width: 4),
-                    const Icon(Icons.verified_rounded, size: 18, color: AppColors.primary),
-                  ],
+                  if (author.avatarUrl != null)
+                    Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: const BoxDecoration(
+                        color: AppColors.primary,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.zoom_in_rounded, size: 16, color: Colors.white),
+                    ),
                 ],
               ),
-              Text(
-                '@${author.username}',
-                style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
-              ),
-              if (author.bio != null && author.bio!.isNotEmpty) ...[
-                const SizedBox(height: 10),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
                 Text(
-                  author.bio!,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 13),
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
+                  author.displayName,
+                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, fontFamily: 'Poppins'),
                 ),
-              ],
-              const SizedBox(height: 16),
-              Container(
-                padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
-                decoration: BoxDecoration(
-                  color: AppColors.surfaceVariant,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceAround,
-                  children: [
-                    _buildStatColumn('Publications', author.postsCount),
-                    Container(height: 24, width: 1, color: AppColors.border),
-                    _buildStatColumn('Abonnés', author.followersCount),
-                    Container(height: 24, width: 1, color: AppColors.border),
-                    _buildStatColumn('Abonnements', author.followingCount),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 20),
-              Row(
-                children: [
-                  Expanded(
-                    child: ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primary,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                      ),
-                      icon: const Icon(Icons.chat_bubble_outline_rounded, size: 18),
-                      label: const Text('Écrire'),
-                      onPressed: () async {
-                        Navigator.pop(ctx);
-                        final isAuth = ref.read(isAuthenticatedProvider);
-                        if (!isAuth) {
-                          MemberActionSheet.show(context, featureTitle: 'la messagerie privée');
-                          return;
-                        }
-                        try {
-                          final convId = await ChatService.instance.getOrCreateConversation(author.id);
-                          if (context.mounted) {
-                            context.push('/messages/$convId');
-                          }
-                        } catch (e) {
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text('Impossible d\'ouvrir la discussion : $e')),
-                            );
-                          }
-                        }
-                      },
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: OutlinedButton(
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                      ),
-                      onPressed: () => Navigator.pop(ctx),
-                      child: const Text('Fermer'),
-                    ),
-                  ),
+                if (author.isVerified) ...[
+                  const SizedBox(width: 4),
+                  const Icon(Icons.verified_rounded, size: 18, color: AppColors.primary),
                 ],
+              ],
+            ),
+            Text(
+              '@${author.username}',
+              style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
+            ),
+            if (author.bio != null && author.bio!.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Text(
+                author.bio!,
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 13),
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
               ),
             ],
-          ),
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+              decoration: BoxDecoration(
+                color: AppColors.surfaceVariant,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceAround,
+                children: [
+                  _buildStatColumn('Publications', author.postsCount),
+                  Container(height: 24, width: 1, color: AppColors.border),
+                  _buildStatColumn('Abonnés', displayedFollowers),
+                  Container(height: 24, width: 1, color: AppColors.border),
+                  _buildStatColumn('Abonnements', author.followingCount),
+                ],
+              ),
+            ),
+            const SizedBox(height: 20),
+            Row(
+              children: [
+                // 1. Bouton Suivre / Abonné(e) (si non soi-même)
+                if (!isMe) ...[
+                  Expanded(
+                    child: followState.isFollowing
+                        ? OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: AppColors.primary,
+                              side: const BorderSide(color: AppColors.primary),
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                            ),
+                            icon: const Icon(Icons.check_rounded, size: 18),
+                            label: const Text('Abonné(e)'),
+                            onPressed: () async {
+                              if (!isAuth) {
+                                MemberActionSheet.show(context, featureTitle: 'la gestion des abonnements');
+                                return;
+                              }
+                              setState(() => _followersDelta -= 1);
+                              try {
+                                await ref.read(followNotifierProvider(author.id).notifier).toggleFollow();
+                              } catch (_) {
+                                if (mounted) setState(() => _followersDelta += 1);
+                              }
+                            },
+                          )
+                        : ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppColors.primary,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                            ),
+                            icon: const Icon(Icons.person_add_rounded, size: 18),
+                            label: const Text('Suivre'),
+                            onPressed: () async {
+                              if (!isAuth) {
+                                MemberActionSheet.show(context, featureTitle: 's\'abonner à un membre');
+                                return;
+                              }
+                              setState(() => _followersDelta += 1);
+                              try {
+                                await ref.read(followNotifierProvider(author.id).notifier).toggleFollow();
+                              } catch (_) {
+                                if (mounted) setState(() => _followersDelta -= 1);
+                              }
+                            },
+                          ),
+                  ),
+                  const SizedBox(width: 10),
+                ],
+
+                // 2. Bouton Message Privé
+                Expanded(
+                  child: ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: isMe ? AppColors.primary : AppColors.surfaceVariant,
+                      foregroundColor: isMe ? Colors.white : AppColors.textPrimary,
+                      elevation: isMe ? 2 : 0,
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    icon: const Icon(Icons.chat_bubble_outline_rounded, size: 18),
+                    label: Text(isMe ? 'Mes Messages' : 'Message'),
+                    onPressed: () async {
+                      Navigator.pop(context);
+                      if (!isAuth) {
+                        MemberActionSheet.show(context, featureTitle: 'la messagerie privée');
+                        return;
+                      }
+                      if (isMe) {
+                        context.push('/messages');
+                        return;
+                      }
+                      try {
+                        final convId = await ChatService.instance.getOrCreateConversation(author.id);
+                        if (context.mounted) {
+                          context.push('/messages/$convId');
+                        }
+                      } catch (e) {
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text('Impossible d\'ouvrir la discussion : $e')),
+                          );
+                        }
+                      }
+                    },
+                  ),
+                ),
+                const SizedBox(width: 10),
+
+                // 3. Bouton Fermer
+                IconButton(
+                  style: IconButton.styleFrom(
+                    backgroundColor: AppColors.surfaceVariant,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  icon: const Icon(Icons.close_rounded, size: 20),
+                  onPressed: () => Navigator.pop(context),
+                  tooltip: 'Fermer',
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     );
@@ -646,10 +741,154 @@ class _PostCardState extends ConsumerState<PostCard> {
   }
 }
 
+// ── Animation de Cœur TikTok (Pulsation + Fondu) ─────────────────
+class _TikTokHeartOverlay extends StatefulWidget {
+  const _TikTokHeartOverlay();
+
+  @override
+  State<_TikTokHeartOverlay> createState() => _TikTokHeartOverlayState();
+}
+
+class _TikTokHeartOverlayState extends State<_TikTokHeartOverlay>
+    with SingleTickerProviderStateMixin {
+  late AnimationController _controller;
+  late Animation<double> _scale;
+  late Animation<double> _opacity;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 700),
+    );
+    _scale = TweenSequence<double>([
+      TweenSequenceItem(tween: Tween(begin: 0.3, end: 1.25), weight: 35),
+      TweenSequenceItem(tween: Tween(begin: 1.25, end: 1.0), weight: 25),
+      TweenSequenceItem(tween: Tween(begin: 1.0, end: 1.35), weight: 40),
+    ]).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOutBack));
+
+    _opacity = TweenSequence<double>([
+      TweenSequenceItem(tween: Tween(begin: 0.0, end: 1.0), weight: 20),
+      TweenSequenceItem(tween: Tween(begin: 1.0, end: 1.0), weight: 50),
+      TweenSequenceItem(tween: Tween(begin: 1.0, end: 0.0), weight: 30),
+    ]).animate(_controller);
+
+    _controller.forward();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: Center(
+        child: AnimatedBuilder(
+          animation: _controller,
+          builder: (context, child) {
+            return Opacity(
+              opacity: _opacity.value,
+              child: Transform.scale(
+                scale: _scale.value,
+                child: child,
+              ),
+            );
+          },
+          child: Container(
+            decoration: const BoxDecoration(
+              shape: BoxShape.circle,
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black38,
+                  blurRadius: 24,
+                  spreadRadius: 4,
+                ),
+              ],
+            ),
+            child: const Icon(
+              Icons.favorite_rounded,
+              color: Colors.white,
+              size: 105,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ── Item Photo du Carrousel avec double tap TikTok ──────────────
+class _PhotoCarouselItem extends StatefulWidget {
+  final String imageUrl;
+  final VoidCallback onTap;
+  final VoidCallback onDoubleTapLike;
+
+  const _PhotoCarouselItem({
+    required this.imageUrl,
+    required this.onTap,
+    required this.onDoubleTapLike,
+  });
+
+  @override
+  State<_PhotoCarouselItem> createState() => _PhotoCarouselItemState();
+}
+
+class _PhotoCarouselItemState extends State<_PhotoCarouselItem> {
+  bool _showHeart = false;
+
+  void _handleDoubleTap() {
+    setState(() => _showHeart = true);
+    widget.onDoubleTapLike();
+    Future.delayed(const Duration(milliseconds: 750), () {
+      if (mounted) setState(() => _showHeart = false);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: widget.onTap,
+      onDoubleTap: _handleDoubleTap,
+      child: Stack(
+        alignment: Alignment.center,
+        fit: StackFit.expand,
+        children: [
+          CachedNetworkImage(
+            imageUrl: widget.imageUrl,
+            fit: BoxFit.cover,
+            width: double.infinity,
+            placeholder: (_, __) => Container(
+              color: AppColors.surfaceVariant,
+              child: const Center(
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+            ),
+            errorWidget: (_, __, ___) => Container(
+              color: AppColors.surfaceVariant,
+              child: const Icon(Icons.broken_image_rounded, size: 40),
+            ),
+          ),
+          if (_showHeart) const _TikTokHeartOverlay(),
+        ],
+      ),
+    );
+  }
+}
+
 // ── Widget Lecteur Vidéo Vertical Immersif Style TikTok ────────
 class _VideoPlayerWidget extends StatefulWidget {
   final String url;
-  const _VideoPlayerWidget({required this.url});
+  final VoidCallback? onDoubleTapLike;
+
+  const _VideoPlayerWidget({
+    required this.url,
+    this.onDoubleTapLike,
+  });
 
   @override
   State<_VideoPlayerWidget> createState() => _VideoPlayerWidgetState();
@@ -723,7 +962,8 @@ class _VideoPlayerWidgetState extends State<_VideoPlayerWidget> with SingleTicke
     setState(() {
       _showHeartAnimation = true;
     });
-    Future.delayed(const Duration(milliseconds: 800), () {
+    widget.onDoubleTapLike?.call();
+    Future.delayed(const Duration(milliseconds: 750), () {
       if (mounted) {
         setState(() => _showHeartAnimation = false);
       }
@@ -810,13 +1050,7 @@ class _VideoPlayerWidgetState extends State<_VideoPlayerWidget> with SingleTicke
 
               // 2. Cœur animé au double tap (TikTok like)
               if (_showHeartAnimation)
-                const Center(
-                  child: Icon(
-                    Icons.favorite_rounded,
-                    color: Colors.white,
-                    size: 90,
-                  ),
-                ),
+                const _TikTokHeartOverlay(),
 
               // 3. Indicateur central Play / Pause éphémère
               if (_showCenterPlayPause || !isPlaying)

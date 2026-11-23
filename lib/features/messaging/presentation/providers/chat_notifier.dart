@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../shared/models/chat_message.dart';
 import '../../../../shared/models/conversation.dart';
@@ -94,11 +95,28 @@ class ActiveChatState {
 
 class ActiveChatNotifier extends StateNotifier<ActiveChatState> {
   final String conversationId;
+  final ChatService _service = ChatService.instance;
+  StreamSubscription<List<ChatMessage>>? _subscription;
+
   ActiveChatNotifier(this.conversationId) : super(const ActiveChatState()) {
     loadMessages();
+    _subscribeToRealtime();
   }
 
-  final ChatService _service = ChatService.instance;
+  void _subscribeToRealtime() {
+    _subscription = _service.streamMessages(conversationId).listen((newMessages) {
+      if (newMessages.isNotEmpty) {
+        state = state.copyWith(messages: newMessages, isLoading: false);
+        _service.markConversationAsRead(conversationId);
+      }
+    }, onError: (_) {});
+  }
+
+  @override
+  void dispose() {
+    _subscription?.cancel();
+    super.dispose();
+  }
 
   Future<void> loadMessages() async {
     state = state.copyWith(isLoading: true, error: null);
@@ -123,10 +141,15 @@ class ActiveChatNotifier extends StateNotifier<ActiveChatState> {
         conversationId: conversationId,
         content: text,
       );
-      state = state.copyWith(
-        messages: [...state.messages, sent],
-        isSending: false,
-      );
+      // Si le stream n'a pas encore émis, insertion optimiste
+      if (!state.messages.any((m) => m.id == sent.id)) {
+        state = state.copyWith(
+          messages: [...state.messages, sent],
+          isSending: false,
+        );
+      } else {
+        state = state.copyWith(isSending: false);
+      }
     } catch (e) {
       state = state.copyWith(
         isSending: false,

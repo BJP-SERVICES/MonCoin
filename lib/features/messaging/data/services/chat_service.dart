@@ -295,6 +295,35 @@ class ChatService {
     );
   }
 
+  /// Stream en temps réel des messages d'une conversation (Supabase Realtime)
+  Stream<List<ChatMessage>> streamMessages(String conversationId) {
+    final client = _clientSafe;
+    if (client == null || !AppConfig.isConfigured) {
+      return Stream.value(sampleMessages);
+    }
+
+    final user = client.auth.currentUser;
+    final currentUserId = user?.id;
+
+    try {
+      return client
+          .from('messages')
+          .stream(primaryKey: ['id'])
+          .eq('conversation_id', conversationId)
+          .order('created_at', ascending: true)
+          .map((rows) {
+            return rows.map((json) {
+              return ChatMessage.fromJson(
+                Map<String, dynamic>.from(json),
+                currentUserId: currentUserId,
+              );
+            }).toList();
+          });
+    } catch (_) {
+      return Stream.value(sampleMessages);
+    }
+  }
+
   /// Marque une conversation comme lue
   Future<void> markConversationAsRead(String conversationId) async {
     if (!AppConfig.isConfigured) return;

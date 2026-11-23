@@ -214,6 +214,17 @@ class FeedNotifier extends StateNotifier<FeedState> {
     }
   }
 
+  // ── Double Tap Like (TikTok / Instagram style) ──────────────
+  /// Like la publication lors d'un double tap si elle n'est pas déjà likée
+  Future<void> doubleTapLike(String postId) async {
+    final index = state.posts.indexWhere((p) => p.id == postId);
+    if (index == -1) return;
+    final post = state.posts[index];
+    if (!post.isLiked) {
+      await toggleLike(postId);
+    }
+  }
+
   // ── Toggle Favori (Optimiste) ───────────────────────────────
   Future<void> toggleFavorite(String postId) async {
     final index = state.posts.indexWhere((p) => p.id == postId);

@@ -79,6 +79,61 @@ class CommentsNotifier extends StateNotifier<CommentsState> {
       state = state.copyWith(comments: updated);
     } catch (_) {}
   }
+
+  /// Vote pouce haut (targetVote = 1) ou pouce bas (targetVote = -1) avec mise à jour optimiste
+  Future<void> voteComment({
+    required String commentId,
+    required int targetVote,
+  }) async {
+    final idx = state.comments.indexWhere((c) => c.id == commentId);
+    if (idx == -1) return;
+
+    final original = state.comments[idx];
+    final currentVote = original.userVote;
+    final int newVote = (currentVote == targetVote) ? 0 : targetVote;
+
+    int newUpvotes = original.upvotesCount;
+    int newDownvotes = original.downvotesCount;
+    if (currentVote == 1) newUpvotes = (newUpvotes - 1).clamp(0, 999999);
+    if (currentVote == -1) newDownvotes = (newDownvotes - 1).clamp(0, 999999);
+    if (newVote == 1) newUpvotes += 1;
+    if (newVote == -1) newDownvotes += 1;
+
+    // Mise à jour optimiste immédiate
+    final optimisticComment = original.copyWith(
+      userVote: newVote,
+      upvotesCount: newUpvotes,
+      downvotesCount: newDownvotes,
+    );
+
+    final updatedList = List<Comment>.from(state.comments);
+    updatedList[idx] = optimisticComment;
+    state = state.copyWith(comments: updatedList);
+
+    try {
+      final res = await _interactionService.voteComment(
+        commentId: commentId,
+        targetVote: targetVote,
+        currentVote: currentVote,
+        currentUpvotes: original.upvotesCount,
+        currentDownvotes: original.downvotesCount,
+      );
+
+      final reconciled = original.copyWith(
+        userVote: res.userVote,
+        upvotesCount: res.upvotes,
+        downvotesCount: res.downvotes,
+      );
+      final list = List<Comment>.from(state.comments);
+      list[idx] = reconciled;
+      state = state.copyWith(comments: list);
+    } catch (_) {
+      // Rollback en cas d'erreur
+      final rollback = List<Comment>.from(state.comments);
+      rollback[idx] = original;
+      state = state.copyWith(comments: rollback);
+    }
+  }
 }
 
 final commentsProvider = StateNotifierProvider.autoDispose
