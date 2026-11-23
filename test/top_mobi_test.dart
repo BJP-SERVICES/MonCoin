@@ -3,9 +3,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobi/features/top_mobi/data/services/top_mobi_service.dart';
 import 'package:mobi/features/top_mobi/presentation/providers/top_mobi_notifier.dart';
 import 'package:mobi/features/top_mobi/presentation/widgets/podium_widget.dart';
+import 'package:mobi/features/top_mobi/presentation/widgets/post_podium_widget.dart';
 import 'package:mobi/features/top_mobi/presentation/widgets/top_place_tile.dart';
+import 'package:mobi/features/top_mobi/presentation/widgets/top_post_tile.dart';
 import 'package:mobi/shared/models/place.dart';
 import 'package:mobi/shared/models/place_rating.dart';
+import 'package:mobi/shared/models/post.dart';
 
 void main() {
   group('PlaceRating Model', () {
@@ -99,6 +102,16 @@ void main() {
       // Désélectionner la même catégorie
       notifier.selectCategory(4);
       expect(notifier.state.selectedCategoryId, isNull);
+
+      // Sélectionner à nouveau puis réinitialiser avec null (clic sur Toutes)
+      notifier.selectCategory(2);
+      expect(notifier.state.selectedCategoryId, 2);
+      notifier.selectCategory(null);
+      expect(notifier.state.selectedCategoryId, isNull);
+
+      // Basculer d'onglet
+      notifier.setTab(TopMobiTab.posts);
+      expect(notifier.state.activeTab, TopMobiTab.posts);
     });
   });
 
@@ -120,6 +133,24 @@ void main() {
       expect(kribiPlaces.isNotEmpty, true);
       for (final p in kribiPlaces) {
         expect(p.city.toLowerCase(), contains('kribi'));
+      }
+    });
+
+    test('getTopPosts retourne des publications triées par likes décroissants', () async {
+      final service = TopMobiService.instance;
+      final topPosts = await service.getTopPosts();
+      expect(topPosts.isNotEmpty, true);
+      for (int i = 0; i < topPosts.length - 1; i++) {
+        expect(topPosts[i].likesCount >= topPosts[i + 1].likesCount, true);
+      }
+    });
+
+    test('getTopPosts avec filtre de ville camerounaise', () async {
+      final service = TopMobiService.instance;
+      final yaoundePosts = await service.getTopPosts(city: 'Yaoundé');
+      expect(yaoundePosts.isNotEmpty, true);
+      for (final p in yaoundePosts) {
+        expect(p.city.toLowerCase(), contains('yaoundé'));
       }
     });
   });
@@ -173,6 +204,55 @@ void main() {
       expect(find.text('Bafoussam'), findsOneWidget);
       expect(find.text('4.5'), findsOneWidget);
       expect(find.text('(12 avis)'), findsOneWidget);
+    });
+
+    testWidgets('TopPostTile affiche les likes réels et le titre', (tester) async {
+      final post = Post(
+        id: 'top-test-1',
+        userId: 'u-1',
+        placeName: 'Chutes de la Lobé',
+        title: 'Coucher de soleil sur l\'océan',
+        city: 'Kribi',
+        likesCount: 248,
+        createdAt: now,
+        updatedAt: now,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: TopPostTile(post: post, rank: 1),
+          ),
+        ),
+      );
+
+      expect(find.text('#1'), findsOneWidget);
+      expect(find.text('Coucher de soleil sur l\'océan'), findsOneWidget);
+      expect(find.text('248'), findsOneWidget);
+      expect(find.text('Chutes de la Lobé • Kribi'), findsOneWidget);
+    });
+
+    testWidgets('PostPodiumWidget affiche les 3 publications champions avec leurs médailles', (tester) async {
+      final posts = [
+        Post(id: 'tp-1', userId: 'u-1', placeName: 'Lieu 1', title: 'Top 1', city: 'Douala', likesCount: 300, createdAt: now, updatedAt: now),
+        Post(id: 'tp-2', userId: 'u-2', placeName: 'Lieu 2', title: 'Top 2', city: 'Yaoundé', likesCount: 200, createdAt: now, updatedAt: now),
+        Post(id: 'tp-3', userId: 'u-3', placeName: 'Lieu 3', title: 'Top 3', city: 'Kribi', likesCount: 100, createdAt: now, updatedAt: now),
+      ];
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: PostPodiumWidget(topThree: posts),
+          ),
+        ),
+      );
+
+      expect(find.text('#1'), findsOneWidget);
+      expect(find.text('#2'), findsOneWidget);
+      expect(find.text('#3'), findsOneWidget);
+      expect(find.text('Top 1'), findsOneWidget);
+      expect(find.text('Top 2'), findsOneWidget);
+      expect(find.text('Top 3'), findsOneWidget);
     });
   });
 }

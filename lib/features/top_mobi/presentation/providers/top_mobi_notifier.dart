@@ -1,36 +1,50 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../shared/models/place.dart';
 import '../../../../shared/models/place_rating.dart';
+import '../../../../shared/models/post.dart';
 import '../../data/services/top_mobi_service.dart';
+
+enum TopMobiTab {
+  places, // Classement des établissements par notes & avis
+  posts,  // Classement des publications par likes réels & vues
+}
 
 class TopMobiState {
   final List<Place> topPlaces;
+  final List<Post> topPosts;
   final bool isLoading;
   final int? selectedCategoryId;
   final String selectedCity;
+  final TopMobiTab activeTab;
   final String? error;
 
   const TopMobiState({
     this.topPlaces = const [],
+    this.topPosts = const [],
     this.isLoading = false,
     this.selectedCategoryId,
     this.selectedCity = 'Toutes',
+    this.activeTab = TopMobiTab.places,
     this.error,
   });
 
   TopMobiState copyWith({
     List<Place>? topPlaces,
+    List<Post>? topPosts,
     bool? isLoading,
     int? selectedCategoryId,
     bool clearCategory = false,
     String? selectedCity,
+    TopMobiTab? activeTab,
     String? error,
   }) {
     return TopMobiState(
       topPlaces:          topPlaces ?? this.topPlaces,
+      topPosts:           topPosts ?? this.topPosts,
       isLoading:          isLoading ?? this.isLoading,
       selectedCategoryId: clearCategory ? null : (selectedCategoryId ?? this.selectedCategoryId),
       selectedCity:        selectedCity ?? this.selectedCity,
+      activeTab:           activeTab ?? this.activeTab,
       error:               error,
     );
   }
@@ -38,20 +52,30 @@ class TopMobiState {
 
 class TopMobiNotifier extends StateNotifier<TopMobiState> {
   TopMobiNotifier() : super(const TopMobiState()) {
-    loadTopPlaces();
+    loadTopData();
   }
 
   final TopMobiService _service = TopMobiService.instance;
 
-  Future<void> loadTopPlaces() async {
+  Future<void> loadTopData() async {
     state = state.copyWith(isLoading: true, error: null);
     try {
-      final results = await _service.getTopPlaces(
-        categoryId: state.selectedCategoryId,
-        city: state.selectedCity == 'Toutes' ? null : state.selectedCity,
-      );
+      final cityFilter = state.selectedCity == 'Toutes' ? null : state.selectedCity;
+      
+      final results = await Future.wait([
+        _service.getTopPlaces(
+          categoryId: state.selectedCategoryId,
+          city: cityFilter,
+        ),
+        _service.getTopPosts(
+          categoryId: state.selectedCategoryId,
+          city: cityFilter,
+        ),
+      ]);
+
       state = state.copyWith(
-        topPlaces: results,
+        topPlaces: results[0] as List<Place>,
+        topPosts: results[1] as List<Post>,
         isLoading: false,
       );
     } catch (e) {
@@ -62,22 +86,27 @@ class TopMobiNotifier extends StateNotifier<TopMobiState> {
     }
   }
 
+  void setTab(TopMobiTab tab) {
+    if (state.activeTab == tab) return;
+    state = state.copyWith(activeTab: tab);
+  }
+
   void selectCategory(int? categoryId) {
-    if (state.selectedCategoryId == categoryId) {
+    if (categoryId == null || state.selectedCategoryId == categoryId) {
       state = state.copyWith(clearCategory: true);
     } else {
       state = state.copyWith(selectedCategoryId: categoryId);
     }
-    loadTopPlaces();
+    loadTopData();
   }
 
   void selectCity(String city) {
     if (state.selectedCity == city) return;
     state = state.copyWith(selectedCity: city);
-    loadTopPlaces();
+    loadTopData();
   }
 
-  Future<void> refresh() => loadTopPlaces();
+  Future<void> refresh() => loadTopData();
 }
 
 final topMobiProvider = StateNotifierProvider<TopMobiNotifier, TopMobiState>((ref) {

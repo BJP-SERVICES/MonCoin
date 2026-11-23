@@ -84,7 +84,7 @@ class ExploreNotifier extends StateNotifier<ExploreState> {
   }
 
   void selectCategory(int? categoryId) {
-    if (state.selectedCategoryId == categoryId) {
+    if (categoryId == null || state.selectedCategoryId == categoryId) {
       state = state.copyWith(clearCategory: true);
     } else {
       state = state.copyWith(selectedCategoryId: categoryId);

@@ -99,6 +99,22 @@ void main() {
       expect(notifier.state.selectedCity, 'Kribi');
     });
 
+    test('ExploreNotifier selectCategory permet de filtrer et de revenir à Toutes avec null', () {
+      final notifier = ExploreNotifier();
+      notifier.selectCategory(3);
+      expect(notifier.state.selectedCategoryId, 3);
+
+      // Revenir à Toutes (null)
+      notifier.selectCategory(null);
+      expect(notifier.state.selectedCategoryId, isNull);
+
+      // Désélectionner au second tap
+      notifier.selectCategory(4);
+      expect(notifier.state.selectedCategoryId, 4);
+      notifier.selectCategory(4);
+      expect(notifier.state.selectedCategoryId, isNull);
+    });
+
     test('ExploreNotifier selectPlaceOnMap sélectionne et désélectionne', () {
       final notifier = ExploreNotifier();
       final place = Place(
