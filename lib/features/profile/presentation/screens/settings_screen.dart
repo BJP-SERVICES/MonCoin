@@ -428,7 +428,7 @@ class SettingsScreen extends ConsumerWidget {
               ),
             ),
           ),
-          const SizedBox(height: AppDimensions.spacingL),
+          const SizedBox(height: 80),
         ],
       ),
     );

@@ -26,6 +26,44 @@
   <link rel="manifest" href="manifest.json">
   <meta name="google-signin-client_id" content="244627022758-tf9ad4r3i79ivjje7t2galq7bkg9st37.apps.googleusercontent.com">
   <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <style>
+    /* Supprimer et cacher le badge/hud Netlify qui obstrue les boutons et menus */
+    #nl-badge-frame,
+    #nl-hud-frame,
+    iframe[title*="Netlify"],
+    iframe[title*="Powered by Netlify"],
+    iframe[id*="nl-"],
+    [data-netlify-badge],
+    .netlify-badge,
+    netlify-hud {
+      display: none !important;
+      visibility: hidden !important;
+      pointer-events: none !important;
+      opacity: 0 !important;
+      width: 0 !important;
+      height: 0 !important;
+      position: absolute !important;
+      top: -9999px !important;
+      left: -9999px !important;
+      z-index: -9999 !important;
+    }
+  </style>
+  <script>
+    (function() {
+      function removeNetlifyBadge() {
+        var frames = document.querySelectorAll('#nl-badge-frame, #nl-hud-frame, iframe[title*="Netlify"], iframe[id*="nl-"], netlify-hud');
+        for (var i = 0; i < frames.length; i++) {
+          frames[i].style.display = 'none';
+          frames[i].remove();
+        }
+      }
+      removeNetlifyBadge();
+      var obs = new MutationObserver(removeNetlifyBadge);
+      obs.observe(document.documentElement, { childList: true, subtree: true });
+      window.addEventListener('load', removeNetlifyBadge);
+      setInterval(removeNetlifyBadge, 250);
+    })();
+  </script>
 </head>
 <body>
   <!--
