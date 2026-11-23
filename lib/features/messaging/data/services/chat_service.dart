@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:uuid/uuid.dart';
 import '../../../../core/config/app_config.dart';
 import '../../../../shared/models/chat_message.dart';
 import '../../../../shared/models/conversation.dart';
@@ -210,14 +211,11 @@ class ChatService {
         }
       }
 
-      // 2. Créer une nouvelle conversation
-      final newConv = await _client
-          .from('conversations')
-          .insert({})
-          .select('id')
-          .single();
-
-      final convId = newConv['id'] as String;
+      // 2. Créer une nouvelle conversation avec UUID généré côté client
+      //    pour éviter le .select() qui déclenche la politique RLS SELECT
+      //    (celle-ci exige d'être participant, mais on ne l'est pas encore).
+      final convId = const Uuid().v4();
+      await _client.from('conversations').insert({'id': convId});
 
       // 3. Ajouter les 2 participants
       await _client.from('conversation_participants').insert([

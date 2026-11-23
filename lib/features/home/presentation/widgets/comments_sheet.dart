@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:timeago/timeago.dart' as timeago;
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_dimensions.dart';
+import '../../../../core/utils/snackbar_utils.dart';
 import '../../../../core/widgets/member_action_sheet.dart';
 import '../../../../shared/models/comment.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
@@ -60,12 +61,17 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
     }
 
     FocusScope.of(context).unfocus();
+    _commentCtrl.clear();
     final notifier = ref.read(commentsProvider(widget.postId).notifier);
     final comment = await notifier.addComment(text);
 
     if (comment != null) {
-      _commentCtrl.clear();
       ref.read(feedProvider.notifier).incrementCommentsCount(widget.postId);
+    } else {
+      if (mounted) {
+        final err = ref.read(commentsProvider(widget.postId)).error;
+        MobiSnackbar.error(context, err ?? 'Impossible d\'envoyer le commentaire.');
+      }
     }
   }
 

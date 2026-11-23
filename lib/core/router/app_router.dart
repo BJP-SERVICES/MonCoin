@@ -23,9 +23,6 @@ import '../../features/auth/presentation/providers/auth_providers.dart';
 import '../../features/auth/presentation/providers/auth_notifier.dart';
 
 final appRouterProvider = Provider<GoRouter>((ref) {
-  // Écouter l'état d'authentification pour déclencher les redirections
-  final authStatus = ref.watch(authStatusProvider);
-
   return GoRouter(
     initialLocation: RouteNames.splash,
     debugLogDiagnostics: false,
@@ -34,6 +31,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
 
       // ── Splash : toujours accessible ──────────────────────────
       if (location == RouteNames.splash) return null;
+
+      final authStatus = ref.read(authStatusProvider);
 
       // ── En cours de chargement : ne pas bloquer la navigation ─────────────
       if (authStatus == MobiAuthStatus.loading) return null;

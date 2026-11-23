@@ -54,6 +54,11 @@ class FeedNotifier extends StateNotifier<FeedState> {
   final LocalCacheService _cache = LocalCacheService.instance;
   static const int _pageSize = 10;
 
+  /// Verrou pour empêcher les likes concurrents sur le même post
+  final Set<String> _likeLock = {};
+  /// Verrou pour empêcher les favoris concurrents sur le même post
+  final Set<String> _favoriteLock = {};
+
   bool get _isOnline => _ref.read(isOnlineProvider);
 
   // ── Chargement initial ──────────────────────────────────────
@@ -175,10 +180,17 @@ class FeedNotifier extends StateNotifier<FeedState> {
     }
   }
 
-  // ── Toggle Like (Optimiste) ─────────────────────────────────
+  // ── Toggle Like (Optimiste + Verrou anti-rebond) ─────────────
   Future<void> toggleLike(String postId) async {
+    // Empêcher les appels concurrents sur le même post
+    if (_likeLock.contains(postId)) return;
+    _likeLock.add(postId);
+
     final index = state.posts.indexWhere((p) => p.id == postId);
-    if (index == -1) return;
+    if (index == -1) {
+      _likeLock.remove(postId);
+      return;
+    }
 
     final original = state.posts[index];
     final wasLiked = original.isLiked;
@@ -211,6 +223,8 @@ class FeedNotifier extends StateNotifier<FeedState> {
       rollbackList[index] = original;
       state = state.copyWith(posts: rollbackList);
       rethrow;
+    } finally {
+      _likeLock.remove(postId);
     }
   }
 
@@ -225,10 +239,17 @@ class FeedNotifier extends StateNotifier<FeedState> {
     }
   }
 
-  // ── Toggle Favori (Optimiste) ───────────────────────────────
+  // ── Toggle Favori (Optimiste + Verrou anti-rebond) ───────────
   Future<void> toggleFavorite(String postId) async {
+    // Empêcher les appels concurrents sur le même post
+    if (_favoriteLock.contains(postId)) return;
+    _favoriteLock.add(postId);
+
     final index = state.posts.indexWhere((p) => p.id == postId);
-    if (index == -1) return;
+    if (index == -1) {
+      _favoriteLock.remove(postId);
+      return;
+    }
 
     final original = state.posts[index];
     final wasFavorited = original.isFavorited;
@@ -247,6 +268,8 @@ class FeedNotifier extends StateNotifier<FeedState> {
       rollbackList[index] = original;
       state = state.copyWith(posts: rollbackList);
       rethrow;
+    } finally {
+      _favoriteLock.remove(postId);
     }
   }
 

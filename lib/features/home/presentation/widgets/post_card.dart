@@ -763,14 +763,14 @@ class _TikTokHeartOverlayState extends State<_TikTokHeartOverlay>
       duration: const Duration(milliseconds: 700),
     );
     _scale = TweenSequence<double>([
-      TweenSequenceItem(tween: Tween(begin: 0.3, end: 1.25), weight: 35),
-      TweenSequenceItem(tween: Tween(begin: 1.25, end: 1.0), weight: 25),
-      TweenSequenceItem(tween: Tween(begin: 1.0, end: 1.35), weight: 40),
-    ]).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOutBack));
+      TweenSequenceItem(tween: Tween(begin: 0.2, end: 1.2), weight: 40),
+      TweenSequenceItem(tween: Tween(begin: 1.2, end: 1.0), weight: 20),
+      TweenSequenceItem(tween: Tween(begin: 1.0, end: 1.3), weight: 40),
+    ]).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOut));
 
     _opacity = TweenSequence<double>([
-      TweenSequenceItem(tween: Tween(begin: 0.0, end: 1.0), weight: 20),
-      TweenSequenceItem(tween: Tween(begin: 1.0, end: 1.0), weight: 50),
+      TweenSequenceItem(tween: Tween(begin: 0.0, end: 1.0), weight: 25),
+      TweenSequenceItem(tween: Tween(begin: 1.0, end: 1.0), weight: 45),
       TweenSequenceItem(tween: Tween(begin: 1.0, end: 0.0), weight: 30),
     ]).animate(_controller);
 
@@ -787,32 +787,26 @@ class _TikTokHeartOverlayState extends State<_TikTokHeartOverlay>
   Widget build(BuildContext context) {
     return IgnorePointer(
       child: Center(
-        child: AnimatedBuilder(
-          animation: _controller,
-          builder: (context, child) {
-            return Opacity(
-              opacity: _opacity.value,
-              child: Transform.scale(
-                scale: _scale.value,
-                child: child,
+        child: FadeTransition(
+          opacity: _opacity,
+          child: ScaleTransition(
+            scale: _scale,
+            child: Container(
+              decoration: const BoxDecoration(
+                shape: BoxShape.circle,
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black38,
+                    blurRadius: 24,
+                    spreadRadius: 4,
+                  ),
+                ],
               ),
-            );
-          },
-          child: Container(
-            decoration: const BoxDecoration(
-              shape: BoxShape.circle,
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black38,
-                  blurRadius: 24,
-                  spreadRadius: 4,
-                ),
-              ],
-            ),
-            child: const Icon(
-              Icons.favorite_rounded,
-              color: Colors.white,
-              size: 105,
+              child: const Icon(
+                Icons.favorite_rounded,
+                color: Colors.white,
+                size: 110,
+              ),
             ),
           ),
         ),

@@ -348,12 +348,14 @@ class AuthNotifier extends AsyncNotifier<MobiAuthState> {
     final lower = message.toLowerCase();
     if (lower.contains('invalid login credentials') ||
         lower.contains('invalid credentials') ||
-        lower.contains('invalid_credentials')) {
+        lower.contains('invalid_credentials') ||
+        lower.contains('invalid_grant')) {
       return 'Adresse e-mail ou mot de passe incorrect.';
     }
     if (lower.contains('user not found') ||
         lower.contains('user_not_found') ||
-        lower.contains('no user found')) {
+        lower.contains('no user found') ||
+        lower.contains('does not exist')) {
       return "Ce compte n'existe pas. Veuillez vérifier l'e-mail ou créer un compte.";
     }
     if (lower.contains('missing oauth secret')) {
