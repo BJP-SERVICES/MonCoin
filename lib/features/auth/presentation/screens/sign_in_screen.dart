@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show AuthException;
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_strings.dart';
 import '../../../../core/constants/app_dimensions.dart';
@@ -47,14 +48,21 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
         final authState = ref.read(authProvider).value;
         if (authState?.status == MobiAuthStatus.needsSetup) {
           context.go(RouteNames.setupProfile);
-        } else {
+        } else if (authState?.status == MobiAuthStatus.authenticated) {
           context.go(RouteNames.home);
+        } else {
+          final errorMsg = authState?.error ?? 'Identifiants incorrects ou compte introuvable.';
+          MobiSnackbar.error(context, errorMsg);
         }
       }
     } catch (e) {
       if (mounted) {
-        final errorMsg = ref.read(authProvider).value?.error ??
-            AppStrings.errorGeneric;
+        final stateError = ref.read(authProvider).value?.error;
+        final errorMsg = (stateError != null && stateError.isNotEmpty)
+            ? stateError
+            : (e is AuthException
+                ? e.message
+                : 'Identifiants incorrects ou compte introuvable.');
         MobiSnackbar.error(context, errorMsg);
       }
     } finally {
@@ -67,12 +75,24 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
     setState(() => _googleLoading = true);
     try {
       await ref.read(authProvider.notifier).signInWithGoogle();
+      if (mounted) {
+        final authState = ref.read(authProvider).value;
+        if (authState?.status == MobiAuthStatus.needsSetup) {
+          context.go(RouteNames.setupProfile);
+        } else if (authState?.status == MobiAuthStatus.authenticated) {
+          context.go(RouteNames.home);
+        } else if (authState?.error != null) {
+          MobiSnackbar.error(context, authState!.error!);
+        }
+      }
     } catch (e) {
       if (mounted) {
-        MobiSnackbar.error(
-          context,
-          'Connexion Google impossible. Vérifiez la configuration.',
-        );
+        final stateError = ref.read(authProvider).value?.error;
+        final errorMsg = stateError ??
+            (e is AuthException
+                ? e.message
+                : 'Connexion Google impossible. Vérifiez la configuration.');
+        MobiSnackbar.error(context, errorMsg);
       }
     } finally {
       if (mounted) setState(() => _googleLoading = false);

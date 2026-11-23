@@ -214,18 +214,25 @@ class AuthNotifier extends AsyncNotifier<MobiAuthState> {
         final authState = await _buildAuthState(response.user!);
         state = AsyncData(authState);
       } else {
-        state = const AsyncData(MobiAuthState.visitor());
+        const errorMsg = 'Identifiants incorrects ou compte introuvable.';
+        state = const AsyncData(MobiAuthState(
+          status: MobiAuthStatus.visitor,
+          error:  errorMsg,
+        ));
+        throw const AuthException(errorMsg);
       }
     } on AuthException catch (e) {
+      final translated = _translateAuthError(e.message);
       state = AsyncData(MobiAuthState(
         status: MobiAuthStatus.visitor,
-        error:  _translateAuthError(e.message),
+        error:  translated,
       ));
       rethrow;
     } catch (e) {
-      state = AsyncData(MobiAuthState(
+      const errorMsg = 'Erreur de connexion. Vérifiez votre connexion Internet.';
+      state = const AsyncData(MobiAuthState(
         status: MobiAuthStatus.visitor,
-        error:  'Erreur de connexion. Vérifiez votre connexion Internet.',
+        error:  errorMsg,
       ));
       rethrow;
     }
@@ -340,26 +347,33 @@ class AuthNotifier extends AsyncNotifier<MobiAuthState> {
   String _translateAuthError(String message) {
     final lower = message.toLowerCase();
     if (lower.contains('invalid login credentials') ||
-        lower.contains('invalid credentials')) {
-      return 'E-mail ou mot de passe incorrect.';
+        lower.contains('invalid credentials') ||
+        lower.contains('invalid_credentials')) {
+      return 'Adresse e-mail ou mot de passe incorrect.';
     }
-    if (lower.contains('email already')) {
-      return 'Cette adresse e-mail est déjà utilisée.';
+    if (lower.contains('user not found') ||
+        lower.contains('user_not_found') ||
+        lower.contains('no user found')) {
+      return "Ce compte n'existe pas. Veuillez vérifier l'e-mail ou créer un compte.";
+    }
+    if (lower.contains('missing oauth secret')) {
+      return 'Configuration Google requise : le "Client Secret" Google doit être renseigné dans le Dashboard Supabase (Authentication > Providers > Google).';
+    }
+    if (lower.contains('email already') ||
+        lower.contains('user already registered')) {
+      return 'Cette adresse e-mail est déjà associée à un compte existant.';
     }
     if (lower.contains('email not confirmed')) {
-      return 'Veuillez confirmer votre e-mail avant de vous connecter.';
+      return 'Veuillez confirmer votre adresse e-mail en cliquant sur le lien reçu.';
     }
-    if (lower.contains('rate limit')) {
-      return 'Trop de tentatives. Réessayez dans quelques minutes.';
+    if (lower.contains('rate limit') || lower.contains('too many requests')) {
+      return 'Trop de tentatives infructueuses. Veuillez patienter quelques minutes.';
     }
-    if (lower.contains('network')) {
-      return 'Vérifiez votre connexion Internet.';
+    if (lower.contains('network') || lower.contains('socketexception') || lower.contains('failed host lookup')) {
+      return 'Problème de connexion. Vérifiez votre réseau Internet.';
     }
-    if (lower.contains('weak password')) {
-      return 'Le mot de passe est trop faible.';
-    }
-    if (lower.contains('user not found')) {
-      return 'Aucun compte trouvé avec cette adresse e-mail.';
+    if (lower.contains('weak password') || lower.contains('password should be')) {
+      return 'Le mot de passe doit comporter au moins 8 caractères.';
     }
     return message;
   }

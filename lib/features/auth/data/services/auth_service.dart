@@ -65,10 +65,19 @@ class AuthService {
     }
 
     // Tentative via le flux OAuth Supabase standard
-    await _client.auth.signInWithOAuth(
-      OAuthProvider.google,
-      redirectTo: kIsWeb ? null : 'mobi://auth/callback',
-    );
+    try {
+      await _client.auth.signInWithOAuth(
+        OAuthProvider.google,
+        redirectTo: kIsWeb ? null : 'mobi://auth/callback',
+      );
+    } on AuthException catch (e) {
+      if (e.message.contains('missing OAuth secret')) {
+        throw const AuthException(
+          'Configuration Google requise : ajoutez le "Client Secret" Google dans votre Dashboard Supabase (Authentication > Providers > Google) pour autoriser la connexion sur Chrome.',
+        );
+      }
+      rethrow;
+    }
     return null;
   }
 

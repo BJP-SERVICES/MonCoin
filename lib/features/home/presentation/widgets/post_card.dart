@@ -12,6 +12,7 @@ import '../../../../core/services/location_service.dart';
 import '../../../../core/widgets/member_action_sheet.dart';
 import '../../../../shared/models/post.dart';
 import '../../../../shared/models/post_media.dart';
+import '../../../../shared/models/user_profile.dart';
 import '../../../../shared/models/content_report.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../../messaging/data/services/chat_service.dart';
@@ -57,56 +58,70 @@ class _PostCardState extends ConsumerState<PostCard> {
             padding: const EdgeInsets.all(12),
             child: Row(
               children: [
-                CircleAvatar(
-                  radius: 20,
-                  backgroundColor: AppColors.primarySurface,
-                  backgroundImage: post.author?.avatarUrl != null
-                      ? CachedNetworkImageProvider(post.author!.avatarUrl!)
-                      : null,
-                  child: post.author?.avatarUrl == null
-                      ? Text(
-                          post.author?.displayName.isNotEmpty == true
-                              ? post.author!.displayName[0].toUpperCase()
-                              : 'M',
-                          style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.primary,
-                          ),
-                        )
-                      : null,
+                GestureDetector(
+                  onTap: () {
+                    if (post.author != null) {
+                      _showAuthorProfileSheet(context, post.author!);
+                    }
+                  },
+                  child: CircleAvatar(
+                    radius: 20,
+                    backgroundColor: AppColors.primarySurface,
+                    backgroundImage: post.author?.avatarUrl != null
+                        ? CachedNetworkImageProvider(post.author!.avatarUrl!)
+                        : null,
+                    child: post.author?.avatarUrl == null
+                        ? Text(
+                            post.author?.displayName.isNotEmpty == true
+                                ? post.author!.displayName[0].toUpperCase()
+                                : 'M',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: AppColors.primary,
+                            ),
+                          )
+                        : null,
+                  ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Flexible(
-                            child: Text(
-                              post.author?.displayName ?? 'Membre MOBI',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 14,
+                  child: GestureDetector(
+                    onTap: () {
+                      if (post.author != null) {
+                        _showAuthorProfileSheet(context, post.author!);
+                      }
+                    },
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                post.author?.displayName ?? 'Membre MOBI',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 14,
+                                ),
+                                overflow: TextOverflow.ellipsis,
                               ),
-                              overflow: TextOverflow.ellipsis,
                             ),
-                          ),
-                          if (post.author?.isVerified == true) ...[
-                            const SizedBox(width: 4),
-                            const Icon(Icons.verified_rounded,
-                                size: 14, color: AppColors.primary),
+                            if (post.author?.isVerified == true) ...[
+                              const SizedBox(width: 4),
+                              const Icon(Icons.verified_rounded,
+                                  size: 14, color: AppColors.primary),
+                            ],
                           ],
-                        ],
-                      ),
-                      Text(
-                        '${post.city.isNotEmpty ? '${post.city} • ' : ''}$timeStr',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: AppColors.textSecondary,
                         ),
-                      ),
-                    ],
+                        Text(
+                          '${post.city.isNotEmpty ? '${post.city} • ' : ''}$timeStr',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
                 // Badge interactif du lieu & localisation
@@ -425,6 +440,210 @@ class _PostCardState extends ConsumerState<PostCard> {
       builder: (ctx) => _LocationDetailSheet(post: post),
     );
   }
+
+  void _openAvatarFullScreen(BuildContext context, String? avatarUrl, String displayName) {
+    if (avatarUrl == null || avatarUrl.isEmpty) return;
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => Scaffold(
+          backgroundColor: Colors.black,
+          appBar: AppBar(
+            backgroundColor: Colors.black,
+            foregroundColor: Colors.white,
+            title: Text(displayName),
+          ),
+          body: Center(
+            child: InteractiveViewer(
+              minScale: 0.8,
+              maxScale: 4.0,
+              child: CachedNetworkImage(
+                imageUrl: avatarUrl,
+                fit: BoxFit.contain,
+                placeholder: (_, __) => const Center(
+                  child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                ),
+                errorWidget: (_, __, ___) => const Icon(
+                  Icons.broken_image_rounded,
+                  color: Colors.white54,
+                  size: 48,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showAuthorProfileSheet(BuildContext context, UserProfile author) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 40,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 16),
+                decoration: BoxDecoration(
+                  color: Colors.grey[300],
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              GestureDetector(
+                onTap: () => _openAvatarFullScreen(context, author.avatarUrl, author.displayName),
+                child: Stack(
+                  alignment: Alignment.bottomRight,
+                  children: [
+                    CircleAvatar(
+                      radius: 46,
+                      backgroundColor: AppColors.primarySurface,
+                      backgroundImage: author.avatarUrl != null
+                          ? CachedNetworkImageProvider(author.avatarUrl!)
+                          : null,
+                      child: author.avatarUrl == null
+                          ? Text(
+                              author.displayName.isNotEmpty ? author.displayName[0].toUpperCase() : 'M',
+                              style: const TextStyle(fontSize: 32, fontWeight: FontWeight.bold, color: AppColors.primary),
+                            )
+                          : null,
+                    ),
+                    if (author.avatarUrl != null)
+                      Container(
+                        padding: const EdgeInsets.all(4),
+                        decoration: const BoxDecoration(
+                          color: AppColors.primary,
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(Icons.zoom_in_rounded, size: 16, color: Colors.white),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    author.displayName,
+                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, fontFamily: 'Poppins'),
+                  ),
+                  if (author.isVerified) ...[
+                    const SizedBox(width: 4),
+                    const Icon(Icons.verified_rounded, size: 18, color: AppColors.primary),
+                  ],
+                ],
+              ),
+              Text(
+                '@${author.username}',
+                style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
+              ),
+              if (author.bio != null && author.bio!.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Text(
+                  author.bio!,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 13),
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+              const SizedBox(height: 16),
+              Container(
+                padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceVariant,
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceAround,
+                  children: [
+                    _buildStatColumn('Publications', author.postsCount),
+                    Container(height: 24, width: 1, color: AppColors.border),
+                    _buildStatColumn('Abonnés', author.followersCount),
+                    Container(height: 24, width: 1, color: AppColors.border),
+                    _buildStatColumn('Abonnements', author.followingCount),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 20),
+              Row(
+                children: [
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primary,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      icon: const Icon(Icons.chat_bubble_outline_rounded, size: 18),
+                      label: const Text('Écrire'),
+                      onPressed: () async {
+                        Navigator.pop(ctx);
+                        final isAuth = ref.read(isAuthenticatedProvider);
+                        if (!isAuth) {
+                          MemberActionSheet.show(context, featureTitle: 'la messagerie privée');
+                          return;
+                        }
+                        try {
+                          final convId = await ChatService.instance.getOrCreateConversation(author.id);
+                          if (context.mounted) {
+                            context.push('/messages/$convId');
+                          }
+                        } catch (e) {
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text('Impossible d\'ouvrir la discussion : $e')),
+                            );
+                          }
+                        }
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      onPressed: () => Navigator.pop(ctx),
+                      child: const Text('Fermer'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStatColumn(String label, int value) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          '$value',
+          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          label,
+          style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
+        ),
+      ],
+    );
+  }
 }
 
 // ── Widget Lecteur Vidéo Vertical Immersif Style TikTok ────────
@@ -569,6 +788,7 @@ class _VideoPlayerWidgetState extends State<_VideoPlayerWidget> with SingleTicke
         }
       },
       child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
         onTap: _togglePlayPause,
         onDoubleTap: _handleDoubleTap,
         child: Container(
@@ -578,10 +798,13 @@ class _VideoPlayerWidgetState extends State<_VideoPlayerWidget> with SingleTicke
             fit: StackFit.expand,
             children: [
               // 1. Vidéo au format vertical immersif
+              // IgnorePointer est crucial sur le Web pour que le clic atteigne GestureDetector
               Center(
                 child: AspectRatio(
                   aspectRatio: _controller.value.aspectRatio,
-                  child: VideoPlayer(_controller),
+                  child: IgnorePointer(
+                    child: VideoPlayer(_controller),
+                  ),
                 ),
               ),
 
@@ -608,7 +831,7 @@ class _VideoPlayerWidgetState extends State<_VideoPlayerWidget> with SingleTicke
                       ),
                       padding: const EdgeInsets.all(16),
                       child: Icon(
-                        isPlaying ? Icons.play_arrow_rounded : Icons.pause_rounded,
+                        isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
                         color: Colors.white,
                         size: 42,
                       ),
@@ -637,7 +860,7 @@ class _VideoPlayerWidgetState extends State<_VideoPlayerWidget> with SingleTicke
                 ),
               ),
 
-              // 5. Barre de progression réactive en bas
+              // 5. Barre de progression réactive et boutons marche / arrêt / avance en bas
               Positioned(
                 left: 0,
                 right: 0,
@@ -649,7 +872,7 @@ class _VideoPlayerWidgetState extends State<_VideoPlayerWidget> with SingleTicke
                       end: Alignment.bottomCenter,
                       colors: [
                         Colors.transparent,
-                        Colors.black.withValues(alpha: 0.8),
+                        Colors.black.withValues(alpha: 0.85),
                       ],
                     ),
                   ),
@@ -659,6 +882,57 @@ class _VideoPlayerWidgetState extends State<_VideoPlayerWidget> with SingleTicke
                     children: [
                       Row(
                         children: [
+                          // Bouton Marche / Arrêt
+                          IconButton(
+                            icon: Icon(
+                              isPlaying
+                                  ? Icons.pause_circle_filled_rounded
+                                  : Icons.play_circle_fill_rounded,
+                              color: Colors.white,
+                              size: 28,
+                            ),
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(),
+                            onPressed: _togglePlayPause,
+                            tooltip: isPlaying ? 'Pause' : 'Lire',
+                          ),
+                          const SizedBox(width: 8),
+                          // Bouton Reculer 10s
+                          IconButton(
+                            icon: const Icon(
+                              Icons.replay_10_rounded,
+                              color: Colors.white70,
+                              size: 22,
+                            ),
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(),
+                            onPressed: () {
+                              final newPos = position - const Duration(seconds: 10);
+                              _controller.seekTo(
+                                newPos < Duration.zero ? Duration.zero : newPos,
+                              );
+                            },
+                            tooltip: 'Reculer 10s',
+                          ),
+                          const SizedBox(width: 8),
+                          // Bouton Avancer 10s
+                          IconButton(
+                            icon: const Icon(
+                              Icons.forward_10_rounded,
+                              color: Colors.white70,
+                              size: 22,
+                            ),
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(),
+                            onPressed: () {
+                              final newPos = position + const Duration(seconds: 10);
+                              _controller.seekTo(
+                                newPos > duration ? duration : newPos,
+                              );
+                            },
+                            tooltip: 'Avancer 10s',
+                          ),
+                          const SizedBox(width: 12),
                           Text(
                             _formatDuration(position),
                             style: const TextStyle(
