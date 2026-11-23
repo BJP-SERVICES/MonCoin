@@ -541,60 +541,95 @@ class _UserPostsGridState extends State<_UserPostsGrid> {
             ? (mediaList.first['thumbnail_url'] ?? mediaList.first['url']) as String?
             : null;
 
-        return ClipRRect(
-          borderRadius: BorderRadius.circular(10),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              coverUrl != null
-                  ? Image.network(
-                      coverUrl,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => Container(
-                        color: AppColors.surfaceVariant,
-                        child: const Icon(Icons.broken_image_rounded, size: 24),
+        return GestureDetector(
+          onTap: () {
+            if (coverUrl != null) {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => Scaffold(
+                    backgroundColor: Colors.black,
+                    appBar: AppBar(
+                      backgroundColor: Colors.black,
+                      foregroundColor: Colors.white,
+                      title: Text(
+                        post['place_name'] ?? post['title'] ?? 'MOBI',
+                        style: const TextStyle(fontSize: 16),
                       ),
-                    )
-                  : Container(
-                      color: AppColors.primarySurface,
-                      child: Center(
-                        child: Text(
-                          post['place_name'] ?? 'MOBI',
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.primary,
+                    ),
+                    body: Center(
+                      child: InteractiveViewer(
+                        minScale: 0.8,
+                        maxScale: 4.0,
+                        child: Image.network(coverUrl, fit: BoxFit.contain),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }
+          },
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                coverUrl != null
+                    ? Image.network(
+                        coverUrl,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => Container(
+                          color: AppColors.surfaceVariant,
+                          child: const Icon(Icons.broken_image_rounded, size: 24),
+                        ),
+                      )
+                    : Container(
+                        color: AppColors.primarySurface,
+                        child: Center(
+                          child: Text(
+                            post['place_name'] ?? 'MOBI',
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                              color: AppColors.primary,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-              Positioned(
-                bottom: 4,
-                left: 4,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: Colors.black54,
-                    borderRadius: BorderRadius.circular(4),
+                // Badge si vidéo
+                if (mediaList.isNotEmpty && mediaList.first['media_type'] == 'video')
+                  const Positioned(
+                    top: 4,
+                    right: 4,
+                    child: Icon(Icons.videocam_rounded, color: Colors.white, size: 16),
                   ),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.favorite_rounded, color: Colors.white, size: 10),
-                      const SizedBox(width: 2),
-                      Text(
-                        '${post['likes_count'] ?? 0}',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 9,
-                          fontWeight: FontWeight.bold,
+                Positioned(
+                  bottom: 4,
+                  left: 4,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: Colors.black54,
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.favorite_rounded, color: Colors.white, size: 10),
+                        const SizedBox(width: 2),
+                        Text(
+                          '${post['likes_count'] ?? 0}',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 9,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         );
       },

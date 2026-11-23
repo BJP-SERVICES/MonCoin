@@ -52,11 +52,37 @@ class PlaceDetailScreen extends ConsumerWidget {
                     fit: StackFit.expand,
                     children: [
                       if (place.coverImageUrl != null)
-                        CachedNetworkImage(
-                          imageUrl: place.coverImageUrl!,
-                          fit: BoxFit.cover,
-                          placeholder: (_, __) => Container(color: AppColors.neutral200),
-                          errorWidget: (_, __, ___) => _buildPlaceholder(place.name),
+                        GestureDetector(
+                          onTap: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => Scaffold(
+                                  backgroundColor: Colors.black,
+                                  appBar: AppBar(
+                                    backgroundColor: Colors.black,
+                                    foregroundColor: Colors.white,
+                                    title: Text(place.name),
+                                  ),
+                                  body: Center(
+                                    child: InteractiveViewer(
+                                      minScale: 0.8,
+                                      maxScale: 4.0,
+                                      child: CachedNetworkImage(
+                                        imageUrl: place.coverImageUrl!,
+                                        fit: BoxFit.contain,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
+                          child: CachedNetworkImage(
+                            imageUrl: place.coverImageUrl!,
+                            fit: BoxFit.cover,
+                            placeholder: (_, __) => Container(color: AppColors.neutral200),
+                            errorWidget: (_, __, ___) => _buildPlaceholder(place.name),
+                          ),
                         )
                       else
                         _buildPlaceholder(place.name),

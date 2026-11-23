@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:timeago/timeago.dart' as timeago;
 import 'package:video_player/video_player.dart';
+import 'package:visibility_detector/visibility_detector.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_dimensions.dart';
 import '../../../../core/router/route_names.dart';
@@ -223,7 +224,7 @@ class _PostCardState extends ConsumerState<PostCard> {
               alignment: Alignment.bottomCenter,
               children: [
                 SizedBox(
-                  height: 340,
+                  height: (post.media.isNotEmpty && post.media.first.isVideo) ? 450 : 340,
                   child: PageView.builder(
                     itemCount: post.media.length,
                     onPageChanged: (idx) => setState(() => _currentMediaIndex = idx),
@@ -426,7 +427,7 @@ class _PostCardState extends ConsumerState<PostCard> {
   }
 }
 
-// ── Widget Lecteur Vidéo avec Contrôles ──────────────────────────
+// ── Widget Lecteur Vidéo Vertical Immersif Style TikTok ────────
 class _VideoPlayerWidget extends StatefulWidget {
   final String url;
   const _VideoPlayerWidget({required this.url});
@@ -435,12 +436,14 @@ class _VideoPlayerWidget extends StatefulWidget {
   State<_VideoPlayerWidget> createState() => _VideoPlayerWidgetState();
 }
 
-class _VideoPlayerWidgetState extends State<_VideoPlayerWidget> {
+class _VideoPlayerWidgetState extends State<_VideoPlayerWidget> with SingleTickerProviderStateMixin {
   late VideoPlayerController _controller;
   bool _initialized = false;
   bool _hasError = false;
-  bool _showControls = true;
   bool _isMuted = false;
+  bool _manuallyPaused = false;
+  bool _showCenterPlayPause = false;
+  bool _showHeartAnimation = false;
 
   @override
   void initState() {
@@ -468,6 +471,46 @@ class _VideoPlayerWidgetState extends State<_VideoPlayerWidget> {
     super.dispose();
   }
 
+  void _togglePlayPause() {
+    if (!_initialized) return;
+    setState(() {
+      if (_controller.value.isPlaying) {
+        _controller.pause();
+        _manuallyPaused = true;
+      } else {
+        _controller.play();
+        _manuallyPaused = false;
+      }
+      _showCenterPlayPause = true;
+    });
+
+    Future.delayed(const Duration(milliseconds: 1200), () {
+      if (mounted) {
+        setState(() {
+          _showCenterPlayPause = false;
+        });
+      }
+    });
+  }
+
+  void _toggleMute() {
+    setState(() {
+      _isMuted = !_isMuted;
+      _controller.setVolume(_isMuted ? 0.0 : 1.0);
+    });
+  }
+
+  void _handleDoubleTap() {
+    setState(() {
+      _showHeartAnimation = true;
+    });
+    Future.delayed(const Duration(milliseconds: 800), () {
+      if (mounted) {
+        setState(() => _showHeartAnimation = false);
+      }
+    });
+  }
+
   String _formatDuration(Duration d) {
     final minutes = d.inMinutes.remainder(60).toString().padLeft(2, '0');
     final seconds = d.inSeconds.remainder(60).toString().padLeft(2, '0');
@@ -478,18 +521,28 @@ class _VideoPlayerWidgetState extends State<_VideoPlayerWidget> {
   Widget build(BuildContext context) {
     if (_hasError) {
       return Container(
-        color: Colors.black12,
+        color: Colors.black87,
         child: const Center(
-          child: Icon(Icons.error_outline_rounded, color: AppColors.error, size: 36),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.error_outline_rounded, color: AppColors.error, size: 40),
+              SizedBox(height: 8),
+              Text(
+                'Impossible de lire cette vidéo',
+                style: TextStyle(color: Colors.white70, fontSize: 12),
+              ),
+            ],
+          ),
         ),
       );
     }
 
     if (!_initialized) {
       return Container(
-        color: Colors.black12,
+        color: Colors.black,
         child: const Center(
-          child: CircularProgressIndicator(strokeWidth: 2),
+          child: CircularProgressIndicator(color: AppColors.primary, strokeWidth: 2),
         ),
       );
     }
@@ -498,115 +551,162 @@ class _VideoPlayerWidgetState extends State<_VideoPlayerWidget> {
     final duration = _controller.value.duration;
     final isPlaying = _controller.value.isPlaying;
 
-    return GestureDetector(
-      onTap: () {
-        setState(() => _showControls = !_showControls);
+    return VisibilityDetector(
+      key: Key('video_vis_${widget.url}'),
+      onVisibilityChanged: (info) {
+        if (!_initialized || !mounted) return;
+        final visibleFraction = info.visibleFraction;
+        if (visibleFraction >= 0.6) {
+          // Lecture automatique réactive à l'entrée à l'écran
+          if (!_manuallyPaused && !_controller.value.isPlaying) {
+            _controller.play();
+          }
+        } else if (visibleFraction < 0.35) {
+          // Pause automatique dès qu'on fait défiler hors de l'écran
+          if (_controller.value.isPlaying) {
+            _controller.pause();
+          }
+        }
       },
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          AspectRatio(
-            aspectRatio: _controller.value.aspectRatio.clamp(0.5, 2.0),
-            child: VideoPlayer(_controller),
-          ),
-
-          // Bouton play/pause central
-          if (_showControls || !isPlaying)
-            GestureDetector(
-              onTap: () {
-                setState(() {
-                  isPlaying ? _controller.pause() : _controller.play();
-                });
-              },
-              child: Container(
-                decoration: const BoxDecoration(
-                  color: Colors.black45,
-                  shape: BoxShape.circle,
-                ),
-                padding: const EdgeInsets.all(14),
-                child: Icon(
-                  isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                  color: Colors.white,
-                  size: 36,
+      child: GestureDetector(
+        onTap: _togglePlayPause,
+        onDoubleTap: _handleDoubleTap,
+        child: Container(
+          color: Colors.black,
+          child: Stack(
+            alignment: Alignment.center,
+            fit: StackFit.expand,
+            children: [
+              // 1. Vidéo au format vertical immersif
+              Center(
+                child: AspectRatio(
+                  aspectRatio: _controller.value.aspectRatio,
+                  child: VideoPlayer(_controller),
                 ),
               ),
-            ),
 
-          // Barre de contrôles en bas
-          if (_showControls || !isPlaying)
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              child: Container(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Colors.transparent,
-                      Colors.black.withValues(alpha: 0.7),
+              // 2. Cœur animé au double tap (TikTok like)
+              if (_showHeartAnimation)
+                const Center(
+                  child: Icon(
+                    Icons.favorite_rounded,
+                    color: Colors.white,
+                    size: 90,
+                  ),
+                ),
+
+              // 3. Indicateur central Play / Pause éphémère
+              if (_showCenterPlayPause || !isPlaying)
+                Center(
+                  child: AnimatedOpacity(
+                    opacity: (!isPlaying || _showCenterPlayPause) ? 1.0 : 0.0,
+                    duration: const Duration(milliseconds: 250),
+                    child: Container(
+                      decoration: const BoxDecoration(
+                        color: Colors.black54,
+                        shape: BoxShape.circle,
+                      ),
+                      padding: const EdgeInsets.all(16),
+                      child: Icon(
+                        isPlaying ? Icons.play_arrow_rounded : Icons.pause_rounded,
+                        color: Colors.white,
+                        size: 42,
+                      ),
+                    ),
+                  ),
+                ),
+
+              // 4. Bouton Son en haut à droite (TikTok style)
+              Positioned(
+                top: 12,
+                right: 12,
+                child: GestureDetector(
+                  onTap: _toggleMute,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.55),
+                      shape: BoxShape.circle,
+                    ),
+                    padding: const EdgeInsets.all(8),
+                    child: Icon(
+                      _isMuted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
+                      color: Colors.white,
+                      size: 20,
+                    ),
+                  ),
+                ),
+              ),
+
+              // 5. Barre de progression réactive en bas
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: Container(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Colors.transparent,
+                        Colors.black.withValues(alpha: 0.8),
+                      ],
+                    ),
+                  ),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(
+                        children: [
+                          Text(
+                            _formatDuration(position),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          Expanded(
+                            child: SliderTheme(
+                              data: SliderTheme.of(context).copyWith(
+                                trackHeight: 3,
+                                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 5),
+                                overlayShape: const RoundSliderOverlayShape(overlayRadius: 10),
+                                activeTrackColor: AppColors.primary,
+                                inactiveTrackColor: Colors.white24,
+                                thumbColor: AppColors.primary,
+                              ),
+                              child: Slider(
+                                value: duration.inMilliseconds > 0
+                                    ? (position.inMilliseconds / duration.inMilliseconds).clamp(0.0, 1.0)
+                                    : 0.0,
+                                onChanged: (val) {
+                                  final newPos = Duration(
+                                    milliseconds: (val * duration.inMilliseconds).round(),
+                                  );
+                                  _controller.seekTo(newPos);
+                                },
+                              ),
+                            ),
+                          ),
+                          Text(
+                            _formatDuration(duration),
+                            style: const TextStyle(
+                              color: Colors.white70,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
                     ],
                   ),
                 ),
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                child: Row(
-                  children: [
-                    // Durée écoulée
-                    Text(
-                      _formatDuration(position),
-                      style: const TextStyle(color: Colors.white, fontSize: 11),
-                    ),
-                    // Barre de progression
-                    Expanded(
-                      child: SliderTheme(
-                        data: SliderTheme.of(context).copyWith(
-                          trackHeight: 3,
-                          thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
-                          overlayShape: const RoundSliderOverlayShape(overlayRadius: 12),
-                          activeTrackColor: AppColors.primary,
-                          inactiveTrackColor: Colors.white30,
-                          thumbColor: AppColors.primary,
-                        ),
-                        child: Slider(
-                          value: duration.inMilliseconds > 0
-                              ? position.inMilliseconds / duration.inMilliseconds
-                              : 0.0,
-                          onChanged: (val) {
-                            final newPos = Duration(
-                              milliseconds: (val * duration.inMilliseconds).round(),
-                            );
-                            _controller.seekTo(newPos);
-                          },
-                        ),
-                      ),
-                    ),
-                    // Durée totale
-                    Text(
-                      _formatDuration(duration),
-                      style: const TextStyle(color: Colors.white, fontSize: 11),
-                    ),
-                    const SizedBox(width: 4),
-                    // Bouton son
-                    GestureDetector(
-                      onTap: () {
-                        setState(() {
-                          _isMuted = !_isMuted;
-                          _controller.setVolume(_isMuted ? 0.0 : 1.0);
-                        });
-                      },
-                      child: Icon(
-                        _isMuted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
-                        color: Colors.white,
-                        size: 20,
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                  ],
-                ),
               ),
-            ),
-        ],
+            ],
+          ),
+        ),
       ),
     );
   }

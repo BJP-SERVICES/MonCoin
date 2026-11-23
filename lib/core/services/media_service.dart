@@ -45,25 +45,36 @@ class MediaService {
   final ImagePicker _picker = ImagePicker();
 
   // ── Sélection de photos ─────────────────────────────────────
-  Future<List<ProcessedMedia>> pickImages({ImageSource source = ImageSource.gallery}) async {
+  Future<List<ProcessedMedia>> pickImages({
+    ImageSource source = ImageSource.gallery,
+    int maxImages = 3,
+  }) async {
     final List<XFile> pickedFiles;
     if (source == ImageSource.camera) {
       final single = await _picker.pickImage(source: ImageSource.camera);
       pickedFiles = single != null ? [single] : [];
     } else {
-      pickedFiles = await _picker.pickMultiImage();
+      pickedFiles = await _picker.pickMultiImage(limit: maxImages);
     }
 
     if (pickedFiles.isEmpty) return [];
 
     final List<ProcessedMedia> results = [];
-    for (final xFile in pickedFiles) {
+    final toProcess = pickedFiles.take(maxImages);
+    for (final xFile in toProcess) {
       final processed = await _compressImage(File(xFile.path));
       if (processed != null) {
         results.add(processed);
       }
     }
     return results;
+  }
+
+  // ── Sélection d'une seule photo (remplacement) ──────────────
+  Future<ProcessedMedia?> pickSingleImage({ImageSource source = ImageSource.gallery}) async {
+    final single = await _picker.pickImage(source: source);
+    if (single == null) return null;
+    return _compressImage(File(single.path));
   }
 
   // ── Sélection de vidéo ──────────────────────────────────────

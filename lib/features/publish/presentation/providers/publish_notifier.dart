@@ -53,20 +53,37 @@ class PublishState {
 class PublishNotifier extends StateNotifier<PublishState> {
   PublishNotifier() : super(const PublishState());
 
+  static const int maxPhotos = 3;
+
   final MediaService _mediaService = MediaService.instance;
   final LocationService _locationService = LocationService.instance;
   final PublishService _publishService = PublishService.instance;
 
   bool _cancelled = false;
 
-  // ── Sélection de photos ─────────────────────────────────────
+  // ── Sélection de photos (max 3) ─────────────────────────────
   Future<void> pickImages({ImageSource source = ImageSource.gallery}) async {
+    // Si une vidéo était présente, on bascule vers les photos
+    final existingImages = state.mediaList.where((m) => m.isImage).toList();
+    if (existingImages.length >= maxPhotos) {
+      state = state.copyWith(
+        error: 'Vous avez déjà atteint le maximum de $maxPhotos photos.',
+      );
+      return;
+    }
+
+    final remainingSlots = maxPhotos - existingImages.length;
     state = state.copyWith(isCompressing: true, error: null);
     try {
-      final processed = await _mediaService.pickImages(source: source);
+      final processed = await _mediaService.pickImages(
+        source: source,
+        maxImages: remainingSlots,
+      );
+
       if (processed.isNotEmpty) {
+        final toAdd = processed.take(remainingSlots).toList();
         state = state.copyWith(
-          mediaList: [...state.mediaList, ...processed],
+          mediaList: [...existingImages, ...toAdd],
           isCompressing: false,
         );
       } else {
@@ -80,15 +97,17 @@ class PublishNotifier extends StateNotifier<PublishState> {
     }
   }
 
-  // ── Sélection de vidéo ──────────────────────────────────────
-  Future<void> pickVideo({ImageSource source = ImageSource.gallery}) async {
+  // ── Remplacement d'une photo spécifique ─────────────────────
+  Future<void> replaceImage(int index, {ImageSource source = ImageSource.gallery}) async {
+    if (index < 0 || index >= state.mediaList.length) return;
     state = state.copyWith(isCompressing: true, error: null);
     try {
-      final processed = await _mediaService.pickVideo(source: source);
-      if (processed != null) {
-        // Une vidéo remplace ou s'ajoute aux médias
+      final single = await _mediaService.pickSingleImage(source: source);
+      if (single != null) {
+        final updated = List<ProcessedMedia>.from(state.mediaList);
+        updated[index] = single;
         state = state.copyWith(
-          mediaList: [...state.mediaList, processed],
+          mediaList: updated,
           isCompressing: false,
         );
       } else {
@@ -97,8 +116,33 @@ class PublishNotifier extends StateNotifier<PublishState> {
     } catch (e) {
       state = state.copyWith(
         isCompressing: false,
+        error: "Erreur lors du remplacement de l'image.",
+      );
+    }
+  }
+
+  // ── Sélection / Remplacement de vidéo ───────────────────────
+  Future<ProcessedMedia?> pickVideo({ImageSource source = ImageSource.gallery}) async {
+    state = state.copyWith(isCompressing: true, error: null);
+    try {
+      final processed = await _mediaService.pickVideo(source: source);
+      if (processed != null) {
+        // Une vidéo remplace tous les médias précédents (format soit 1 vidéo, soit 1 à 3 photos)
+        state = state.copyWith(
+          mediaList: [processed],
+          isCompressing: false,
+        );
+        return processed;
+      } else {
+        state = state.copyWith(isCompressing: false);
+        return null;
+      }
+    } catch (e) {
+      state = state.copyWith(
+        isCompressing: false,
         error: e.toString().replaceAll('Exception: ', ''),
       );
+      return null;
     }
   }
 
