@@ -10,6 +10,7 @@ import '../../../../core/router/route_names.dart';
 import '../../../../core/services/location_service.dart';
 import '../../../../core/widgets/member_action_sheet.dart';
 import '../../../../shared/models/post.dart';
+import '../../../../shared/models/post_media.dart';
 import '../../../../shared/models/content_report.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../../messaging/data/services/chat_service.dart';
@@ -231,19 +232,22 @@ class _PostCardState extends ConsumerState<PostCard> {
                       if (media.isVideo) {
                         return _VideoPlayerWidget(url: media.url);
                       }
-                      return CachedNetworkImage(
-                        imageUrl: media.url,
-                        fit: BoxFit.cover,
-                        width: double.infinity,
-                        placeholder: (_, __) => Container(
-                          color: AppColors.surfaceVariant,
-                          child: const Center(
-                            child: CircularProgressIndicator(strokeWidth: 2),
+                      return GestureDetector(
+                        onTap: () => _openFullScreenGallery(context, post.media, idx),
+                        child: CachedNetworkImage(
+                          imageUrl: media.url,
+                          fit: BoxFit.cover,
+                          width: double.infinity,
+                          placeholder: (_, __) => Container(
+                            color: AppColors.surfaceVariant,
+                            child: const Center(
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
                           ),
-                        ),
-                        errorWidget: (_, __, ___) => Container(
-                          color: AppColors.surfaceVariant,
-                          child: const Icon(Icons.broken_image_rounded, size: 40),
+                          errorWidget: (_, __, ___) => Container(
+                            color: AppColors.surfaceVariant,
+                            child: const Icon(Icons.broken_image_rounded, size: 40),
+                          ),
                         ),
                       );
                     },
@@ -391,6 +395,25 @@ class _PostCardState extends ConsumerState<PostCard> {
     );
   }
 
+  void _openFullScreenGallery(BuildContext context, List<PostMedia> mediaList, int initialIndex) {
+    // Filter only images
+    final images = mediaList.where((m) => m.isImage).toList();
+    final adjustedIndex = initialIndex.clamp(0, images.length - 1);
+    Navigator.of(context).push(
+      PageRouteBuilder(
+        opaque: false,
+        barrierColor: Colors.black,
+        pageBuilder: (_, __, ___) => _FullScreenGallery(
+          images: images,
+          initialIndex: adjustedIndex,
+        ),
+        transitionsBuilder: (_, animation, __, child) {
+          return FadeTransition(opacity: animation, child: child);
+        },
+      ),
+    );
+  }
+
   void _showLocationSheet(BuildContext context, Post post) {
     showModalBottomSheet(
       context: context,
@@ -403,7 +426,7 @@ class _PostCardState extends ConsumerState<PostCard> {
   }
 }
 
-// ── Widget Lecteur Vidéo Inline ──────────────────────────────────
+// ── Widget Lecteur Vidéo avec Contrôles ──────────────────────────
 class _VideoPlayerWidget extends StatefulWidget {
   final String url;
   const _VideoPlayerWidget({required this.url});
@@ -416,6 +439,8 @@ class _VideoPlayerWidgetState extends State<_VideoPlayerWidget> {
   late VideoPlayerController _controller;
   bool _initialized = false;
   bool _hasError = false;
+  bool _showControls = true;
+  bool _isMuted = false;
 
   @override
   void initState() {
@@ -425,16 +450,28 @@ class _VideoPlayerWidgetState extends State<_VideoPlayerWidget> {
         if (mounted) {
           setState(() => _initialized = true);
           _controller.setLooping(true);
+          _controller.addListener(_onVideoUpdate);
         }
       }).catchError((_) {
         if (mounted) setState(() => _hasError = true);
       });
   }
 
+  void _onVideoUpdate() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void dispose() {
+    _controller.removeListener(_onVideoUpdate);
     _controller.dispose();
     super.dispose();
+  }
+
+  String _formatDuration(Duration d) {
+    final minutes = d.inMinutes.remainder(60).toString().padLeft(2, '0');
+    final seconds = d.inSeconds.remainder(60).toString().padLeft(2, '0');
+    return '$minutes:$seconds';
   }
 
   @override
@@ -457,27 +494,117 @@ class _VideoPlayerWidgetState extends State<_VideoPlayerWidget> {
       );
     }
 
+    final position = _controller.value.position;
+    final duration = _controller.value.duration;
+    final isPlaying = _controller.value.isPlaying;
+
     return GestureDetector(
       onTap: () {
-        setState(() {
-          _controller.value.isPlaying ? _controller.pause() : _controller.play();
-        });
+        setState(() => _showControls = !_showControls);
       },
       child: Stack(
         alignment: Alignment.center,
         children: [
           AspectRatio(
-            aspectRatio: _controller.value.aspectRatio,
+            aspectRatio: _controller.value.aspectRatio.clamp(0.5, 2.0),
             child: VideoPlayer(_controller),
           ),
-          if (!_controller.value.isPlaying)
-            Container(
-              decoration: const BoxDecoration(
-                color: Colors.black45,
-                shape: BoxShape.circle,
+
+          // Bouton play/pause central
+          if (_showControls || !isPlaying)
+            GestureDetector(
+              onTap: () {
+                setState(() {
+                  isPlaying ? _controller.pause() : _controller.play();
+                });
+              },
+              child: Container(
+                decoration: const BoxDecoration(
+                  color: Colors.black45,
+                  shape: BoxShape.circle,
+                ),
+                padding: const EdgeInsets.all(14),
+                child: Icon(
+                  isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                  color: Colors.white,
+                  size: 36,
+                ),
               ),
-              padding: const EdgeInsets.all(12),
-              child: const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 36),
+            ),
+
+          // Barre de contrôles en bas
+          if (_showControls || !isPlaying)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: Container(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Colors.transparent,
+                      Colors.black.withValues(alpha: 0.7),
+                    ],
+                  ),
+                ),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                child: Row(
+                  children: [
+                    // Durée écoulée
+                    Text(
+                      _formatDuration(position),
+                      style: const TextStyle(color: Colors.white, fontSize: 11),
+                    ),
+                    // Barre de progression
+                    Expanded(
+                      child: SliderTheme(
+                        data: SliderTheme.of(context).copyWith(
+                          trackHeight: 3,
+                          thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
+                          overlayShape: const RoundSliderOverlayShape(overlayRadius: 12),
+                          activeTrackColor: AppColors.primary,
+                          inactiveTrackColor: Colors.white30,
+                          thumbColor: AppColors.primary,
+                        ),
+                        child: Slider(
+                          value: duration.inMilliseconds > 0
+                              ? position.inMilliseconds / duration.inMilliseconds
+                              : 0.0,
+                          onChanged: (val) {
+                            final newPos = Duration(
+                              milliseconds: (val * duration.inMilliseconds).round(),
+                            );
+                            _controller.seekTo(newPos);
+                          },
+                        ),
+                      ),
+                    ),
+                    // Durée totale
+                    Text(
+                      _formatDuration(duration),
+                      style: const TextStyle(color: Colors.white, fontSize: 11),
+                    ),
+                    const SizedBox(width: 4),
+                    // Bouton son
+                    GestureDetector(
+                      onTap: () {
+                        setState(() {
+                          _isMuted = !_isMuted;
+                          _controller.setVolume(_isMuted ? 0.0 : 1.0);
+                        });
+                      },
+                      child: Icon(
+                        _isMuted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
+                        color: Colors.white,
+                        size: 20,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                  ],
+                ),
+              ),
             ),
         ],
       ),
@@ -682,6 +809,134 @@ class _LocationDetailSheetState extends State<_LocationDetailSheet> {
             ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+// ── Visionneuse Photo Plein Écran ────────────────────────────────
+class _FullScreenGallery extends StatefulWidget {
+  final List<PostMedia> images;
+  final int initialIndex;
+
+  const _FullScreenGallery({
+    required this.images,
+    required this.initialIndex,
+  });
+
+  @override
+  State<_FullScreenGallery> createState() => _FullScreenGalleryState();
+}
+
+class _FullScreenGalleryState extends State<_FullScreenGallery> {
+  late PageController _pageController;
+  late int _currentIndex;
+
+  @override
+  void initState() {
+    super.initState();
+    _currentIndex = widget.initialIndex;
+    _pageController = PageController(initialPage: widget.initialIndex);
+  }
+
+  @override
+  void dispose() {
+    _pageController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: Stack(
+        children: [
+          // PageView avec InteractiveViewer pour chaque photo
+          PageView.builder(
+            controller: _pageController,
+            itemCount: widget.images.length,
+            onPageChanged: (index) {
+              setState(() => _currentIndex = index);
+            },
+            itemBuilder: (context, index) {
+              final media = widget.images[index];
+              return InteractiveViewer(
+                minScale: 0.8,
+                maxScale: 4.0,
+                child: Center(
+                  child: CachedNetworkImage(
+                    imageUrl: media.url,
+                    fit: BoxFit.contain,
+                    width: double.infinity,
+                    height: double.infinity,
+                    placeholder: (_, __) => const Center(
+                      child: CircularProgressIndicator(
+                        color: Colors.white,
+                        strokeWidth: 2,
+                      ),
+                    ),
+                    errorWidget: (_, __, ___) => const Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.broken_image_rounded, color: Colors.white54, size: 48),
+                          SizedBox(height: 8),
+                          Text(
+                            "Impossible de charger l'image",
+                            style: TextStyle(color: Colors.white70, fontSize: 13),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+
+          // Barre Supérieure (Fermer + Compteur)
+          SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  GestureDetector(
+                    onTap: () => Navigator.of(context).pop(),
+                    child: Container(
+                      decoration: const BoxDecoration(
+                        color: Colors.black54,
+                        shape: BoxShape.circle,
+                      ),
+                      padding: const EdgeInsets.all(8),
+                      child: const Icon(
+                        Icons.close_rounded,
+                        color: Colors.white,
+                        size: 24,
+                      ),
+                    ),
+                  ),
+                  if (widget.images.length > 1)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: Colors.black54,
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: Text(
+                        '${_currentIndex + 1} / ${widget.images.length}',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

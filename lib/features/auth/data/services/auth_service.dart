@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import '../../../../core/config/app_config.dart';
@@ -41,6 +42,7 @@ class AuthService {
 
     try {
       final googleSignIn = GoogleSignIn(
+        clientId: kIsWeb && webClientId.isNotEmpty ? webClientId : null,
         serverClientId: webClientId.isNotEmpty ? webClientId : null,
         scopes: ['email', 'profile'],
       );
@@ -58,15 +60,14 @@ class AuthService {
           accessToken: auth.accessToken,
         );
       }
-    } catch (_) {
-      // Fallback OAuth web/app avec redirection mobi://auth/callback
-      // Utile si le SHA-1 n'est pas encore enregistré sur Google Cloud sur cette machine
+    } catch (e) {
+      debugPrint('Google Sign-In direct error: $e');
     }
 
     // Tentative via le flux OAuth Supabase standard
     await _client.auth.signInWithOAuth(
       OAuthProvider.google,
-      redirectTo: 'mobi://auth/callback',
+      redirectTo: kIsWeb ? null : 'mobi://auth/callback',
     );
     return null;
   }
