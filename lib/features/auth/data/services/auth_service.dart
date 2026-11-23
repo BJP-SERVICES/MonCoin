@@ -66,9 +66,11 @@ class AuthService {
 
     // Tentative via le flux OAuth Supabase standard
     try {
+      // En mode Web, rediriger explicitement vers l'URL du site en cours
+      final redirectUrl = kIsWeb ? '${Uri.base.origin}/' : 'mobi://auth/callback';
       await _client.auth.signInWithOAuth(
         OAuthProvider.google,
-        redirectTo: kIsWeb ? null : 'mobi://auth/callback',
+        redirectTo: redirectUrl,
       );
     } on AuthException catch (e) {
       if (e.message.contains('missing OAuth secret')) {
@@ -83,9 +85,10 @@ class AuthService {
 
   // ── Réinitialisation du mot de passe ────────────────────────
   Future<void> resetPassword(String email) async {
+    final redirectUrl = kIsWeb ? '${Uri.base.origin}/' : 'mobi://auth/reset-password';
     await _client.auth.resetPasswordForEmail(
       email.trim(),
-      redirectTo: 'mobi://auth/reset-password',
+      redirectTo: redirectUrl,
     );
   }
 
