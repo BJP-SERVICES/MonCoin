@@ -30,6 +30,7 @@ class FeedState {
     bool? hasMore,
     String? error,
     String? selectedCity,
+    bool clearCity = false,
   }) {
     return FeedState(
       posts:        posts ?? this.posts,
@@ -37,7 +38,7 @@ class FeedState {
       isRefreshing: isRefreshing ?? this.isRefreshing,
       hasMore:      hasMore ?? this.hasMore,
       error:        error,
-      selectedCity: selectedCity ?? this.selectedCity,
+      selectedCity: clearCity ? null : (selectedCity ?? this.selectedCity),
     );
   }
 }
@@ -140,8 +141,38 @@ class FeedNotifier extends StateNotifier<FeedState> {
 
   // ── Filtre par ville ────────────────────────────────────────
   void filterByCity(String? city) {
-    state = state.copyWith(selectedCity: city);
+    if (city == null || city.trim().isEmpty || city.toLowerCase() == 'toutes') {
+      state = state.copyWith(clearCity: true);
+    } else {
+      state = state.copyWith(selectedCity: city.trim());
+    }
     loadInitial();
+  }
+
+  // ── Mettre à jour les informations d'un auteur dans le fil ──
+  void updateAuthorInfo({
+    required String userId,
+    required String displayName,
+    required String username,
+    String? avatarUrl,
+  }) {
+    bool hasChanged = false;
+    final updatedList = state.posts.map((post) {
+      if (post.userId == userId && post.author != null) {
+        hasChanged = true;
+        final updatedAuthor = post.author!.copyWith(
+          displayName: displayName,
+          username:    username,
+          avatarUrl:   avatarUrl ?? post.author!.avatarUrl,
+        );
+        return post.copyWith(author: updatedAuthor);
+      }
+      return post;
+    }).toList();
+
+    if (hasChanged) {
+      state = state.copyWith(posts: updatedList);
+    }
   }
 
   // ── Toggle Like (Optimiste) ─────────────────────────────────

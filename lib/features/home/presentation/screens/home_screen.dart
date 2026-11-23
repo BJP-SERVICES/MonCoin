@@ -108,11 +108,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               itemBuilder: (ctx, index) {
                 final isAll = index == 0;
                 final cityName = isAll ? null : AppStrings.cameroonCities[index - 1];
-                final isSelected = feedState.selectedCity == cityName;
+                final isSelected = isAll
+                    ? (feedState.selectedCity == null || feedState.selectedCity!.isEmpty)
+                    : feedState.selectedCity == cityName;
 
                 return ChoiceChip(
                   label: Text(
-                    isAll ? 'Tout le Cameroun' : cityName!,
+                    isAll ? 'Toutes les villes' : cityName!,
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
@@ -124,14 +126,76 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   backgroundColor: AppColors.surfaceVariant,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                   showCheckmark: false,
-                  onSelected: (_) {
-                    ref.read(feedProvider.notifier).filterByCity(cityName);
+                  onSelected: (selected) {
+                    if (isAll || !selected) {
+                      ref.read(feedProvider.notifier).filterByCity(null);
+                    } else {
+                      ref.read(feedProvider.notifier).filterByCity(cityName);
+                    }
                   },
                 );
               },
             ),
           ),
           const Divider(height: 1),
+
+          // ── Bandeau de filtre actif avec bouton d'annulation ───────
+          if (feedState.selectedCity != null)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+              color: AppColors.primary.withValues(alpha: 0.08),
+              child: Row(
+                children: [
+                  const Icon(Icons.location_on_rounded, size: 16, color: AppColors.primary),
+                  const SizedBox(width: 6),
+                  Text(
+                    'Filtre actif : ${feedState.selectedCity}',
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.primary),
+                  ),
+                  const Spacer(),
+                  GestureDetector(
+                    onTap: () => ref.read(feedProvider.notifier).filterByCity(null),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text('Effacer', style: TextStyle(fontSize: 12, color: AppColors.primary, fontWeight: FontWeight.bold)),
+                        SizedBox(width: 2),
+                        Icon(Icons.close_rounded, size: 14, color: AppColors.primary),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+          // ── Message d'erreur avec bouton Réessayer ────────────────
+          if (feedState.error != null && feedState.posts.isEmpty)
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Card(
+                color: AppColors.error.withValues(alpha: 0.1),
+                elevation: 0,
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.info_outline_rounded, color: AppColors.error),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          feedState.error!,
+                          style: const TextStyle(fontSize: 12, color: AppColors.error),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () => ref.read(feedProvider.notifier).refresh(),
+                        child: const Text('Réessayer'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
 
           // ── Contenu du fil ─────────────────────────────────────────
           Expanded(

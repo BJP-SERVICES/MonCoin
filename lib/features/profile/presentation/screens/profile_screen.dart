@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_dimensions.dart';
 import '../../../../core/router/route_names.dart';
@@ -11,6 +12,7 @@ import '../../../../shared/models/user_profile.dart';
 import '../../../auth/data/services/profile_service.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../../auth/presentation/providers/auth_notifier.dart';
+import '../../../home/presentation/providers/feed_notifier.dart';
 
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
@@ -281,19 +283,13 @@ class _AuthenticatedProfileView extends ConsumerWidget {
                   const Divider(),
                   const SizedBox(height: AppDimensions.spacingM),
 
-                  // Publications (placeholder Phase 3)
+                  // Publications réelles de l'utilisateur
                   Text(
                     'Mes publications',
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
-                  const SizedBox(height: AppDimensions.spacingXl),
-                  MobiEmptyState(
-                    icon:     Icons.photo_library_outlined,
-                    title:    'Aucune publication',
-                    subtitle: 'Partagez vos découvertes avec la communauté\u00a0!',
-                    actionLabel: 'Publier',
-                    onAction: () => context.go(RouteNames.publish),
-                  ),
+                  const SizedBox(height: AppDimensions.spacingM),
+                  _UserPostsGrid(userId: profile.id),
                 ],
               ),
             ),
@@ -428,7 +424,7 @@ class _StatsRow extends StatelessWidget {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceAround,
       children: [
-        _Stat(label: 'Publications', count: 0),
+        _Stat(label: 'Publications', count: profile.postsCount),
         _Stat(label: 'Abonnés',      count: profile.followersCount),
         _Stat(label: 'Abonnements',  count: profile.followingCount),
       ],
@@ -464,6 +460,150 @@ class _Stat extends StatelessWidget {
 
 
 // ============================================================
+// Grille des publications réelles de l'utilisateur
+// ============================================================
+
+class _UserPostsGrid extends StatefulWidget {
+  final String userId;
+  const _UserPostsGrid({required this.userId});
+
+  @override
+  State<_UserPostsGrid> createState() => _UserPostsGridState();
+}
+
+class _UserPostsGridState extends State<_UserPostsGrid> {
+  List<Map<String, dynamic>> _posts = [];
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadUserPosts();
+  }
+
+  Future<void> _loadUserPosts() async {
+    try {
+      final res = await Supabase.instance.client
+          .from('posts')
+          .select('id, title, place_name, likes_count, post_media(*)')
+          .eq('user_id', widget.userId)
+          .eq('is_published', true)
+          .order('created_at', ascending: false)
+          .limit(30)
+          .timeout(const Duration(seconds: 4));
+
+      if (mounted) {
+        setState(() {
+          _posts = (res as List<dynamic>)
+              .map((e) => Map<String, dynamic>.from(e as Map))
+              .toList();
+          _loading = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_loading) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 24),
+        child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+      );
+    }
+
+    if (_posts.isEmpty) {
+      return MobiEmptyState(
+        icon: Icons.photo_library_outlined,
+        title: 'Aucune publication',
+        subtitle: 'Partagez vos découvertes avec la communauté\u00a0!',
+        actionLabel: 'Publier',
+        onAction: () => context.go(RouteNames.publish),
+      );
+    }
+
+    return GridView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      itemCount: _posts.length,
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 3,
+        crossAxisSpacing: 6,
+        mainAxisSpacing: 6,
+        childAspectRatio: 1,
+      ),
+      itemBuilder: (context, index) {
+        final post = _posts[index];
+        final mediaList = post['post_media'] as List<dynamic>? ?? [];
+        final coverUrl = mediaList.isNotEmpty
+            ? (mediaList.first['thumbnail_url'] ?? mediaList.first['url']) as String?
+            : null;
+
+        return ClipRRect(
+          borderRadius: BorderRadius.circular(10),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              coverUrl != null
+                  ? Image.network(
+                      coverUrl,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => Container(
+                        color: AppColors.surfaceVariant,
+                        child: const Icon(Icons.broken_image_rounded, size: 24),
+                      ),
+                    )
+                  : Container(
+                      color: AppColors.primarySurface,
+                      child: Center(
+                        child: Text(
+                          post['place_name'] ?? 'MOBI',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                      ),
+                    ),
+              Positioned(
+                bottom: 4,
+                left: 4,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: Colors.black54,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.favorite_rounded, color: Colors.white, size: 10),
+                      const SizedBox(width: 2),
+                      Text(
+                        '${post['likes_count'] ?? 0}',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 9,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+
+// ============================================================
 // Feuille de modification du profil
 // ============================================================
 
@@ -477,6 +617,7 @@ class _EditProfileSheet extends ConsumerStatefulWidget {
 
 class _EditProfileSheetState extends ConsumerState<_EditProfileSheet> {
   late final TextEditingController _nameCtrl;
+  late final TextEditingController _usernameCtrl;
   late final TextEditingController _bioCtrl;
   String? _city;
   bool _loading = false;
@@ -484,33 +625,67 @@ class _EditProfileSheetState extends ConsumerState<_EditProfileSheet> {
   @override
   void initState() {
     super.initState();
-    _nameCtrl = TextEditingController(text: widget.profile.displayName);
-    _bioCtrl  = TextEditingController(text: widget.profile.bio ?? '');
-    _city     = widget.profile.city.isEmpty ? null : widget.profile.city;
+    _nameCtrl     = TextEditingController(text: widget.profile.displayName);
+    _usernameCtrl = TextEditingController(text: widget.profile.username);
+    _bioCtrl      = TextEditingController(text: widget.profile.bio ?? '');
+    _city         = widget.profile.city.isEmpty ? null : widget.profile.city;
   }
 
   @override
   void dispose() {
     _nameCtrl.dispose();
+    _usernameCtrl.dispose();
     _bioCtrl.dispose();
     super.dispose();
   }
 
   Future<void> _save() async {
-    if (_nameCtrl.text.trim().isEmpty) {
+    final name = _nameCtrl.text.trim();
+    final newUsername = _usernameCtrl.text.trim();
+
+    if (name.isEmpty) {
       MobiSnackbar.error(context, 'Le nom affiché est obligatoire.');
       return;
     }
+
+    if (newUsername.length < 3 || !RegExp(r'^[a-zA-Z0-9_]{3,30}$').hasMatch(newUsername)) {
+      MobiSnackbar.error(context, "Le nom d'utilisateur doit contenir 3 à 30 caractères alphanumériques.");
+      return;
+    }
+
     setState(() => _loading = true);
     try {
+      // Si le nom d'utilisateur a changé, vérifier la disponibilité
+      if (newUsername.toLowerCase() != widget.profile.username.toLowerCase()) {
+        final available = await ref.read(profileServiceProvider).isUsernameAvailable(newUsername);
+        if (!available) {
+          if (mounted) MobiSnackbar.error(context, "Ce nom d'utilisateur est déjà pris.");
+          setState(() => _loading = false);
+          return;
+        }
+      }
+
       final updated = widget.profile.copyWith(
-        displayName: _nameCtrl.text.trim(),
+        displayName: name,
+        username:    newUsername,
         bio:         _bioCtrl.text.trim().isEmpty ? null : _bioCtrl.text.trim(),
         city:        _city ?? '',
       );
+
       final savedProfile =
           await ref.read(profileServiceProvider).updateProfile(updated);
+
+      // Mise à jour de l'état du profil
       ref.read(authProvider.notifier).updateLocalProfile(savedProfile);
+
+      // Propagation instantanée du nom et du pseudo dans toute l'application (Accueil & Explorer)
+      ref.read(feedProvider.notifier).updateAuthorInfo(
+        userId: savedProfile.id,
+        displayName: savedProfile.displayName,
+        username: savedProfile.username,
+        avatarUrl: savedProfile.avatarUrl,
+      );
+
       if (mounted) {
         Navigator.pop(context);
         MobiSnackbar.success(context, 'Profil mis à jour\u00a0!');
@@ -533,62 +708,73 @@ class _EditProfileSheetState extends ConsumerState<_EditProfileSheet> {
         top:    AppDimensions.spacingXl,
         bottom: MediaQuery.of(context).viewInsets.bottom + AppDimensions.spacingXl,
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text('Modifier le profil',
-                  style: Theme.of(context).textTheme.titleLarge),
-              TextButton(
-                onPressed: _loading ? null : _save,
-                child: const Text('Enregistrer'),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text('Modifier le profil',
+                    style: Theme.of(context).textTheme.titleLarge),
+                TextButton(
+                  onPressed: _loading ? null : _save,
+                  child: const Text('Enregistrer'),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppDimensions.spacingL),
+            TextField(
+              controller: _nameCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Nom affiché',
+                prefixIcon: Icon(Icons.badge_outlined),
               ),
-            ],
-          ),
-          const SizedBox(height: AppDimensions.spacingL),
-          TextField(
-            controller: _nameCtrl,
-            decoration: const InputDecoration(
-              labelText: 'Nom affiché',
-              prefixIcon: Icon(Icons.badge_outlined),
             ),
-          ),
-          const SizedBox(height: AppDimensions.spacingL),
-          DropdownButtonFormField<String>(
-            initialValue: _city,
-            decoration: const InputDecoration(
-              labelText: 'Ville',
-              prefixIcon: Icon(Icons.location_city_rounded),
+            const SizedBox(height: AppDimensions.spacingL),
+            TextField(
+              controller: _usernameCtrl,
+              decoration: const InputDecoration(
+                labelText: "Nom d'utilisateur (@pseudo)",
+                prefixIcon: Icon(Icons.alternate_email_rounded),
+                hintText: 'ex: alex_douala',
+              ),
             ),
-            items: [
-              const DropdownMenuItem(value: null, child: Text('Non spécifiée')),
-              ...['Douala', 'Yaoundé', 'Bafoussam', 'Bamenda', 'Garoua',
-                  'Maroua', 'Ngaoundéré', 'Bertoua', 'Ebolowa', 'Kribi',
-                  'Limbe', 'Buea', 'Kumba', 'Nkongsamba', 'Dschang',
-                  'Foumban', 'Edéa', 'Loum', 'Mbouda', 'Sangmélima']
-                  .map((c) => DropdownMenuItem(value: c, child: Text(c))),
-            ],
-            onChanged: (v) => setState(() => _city = v),
-          ),
-          const SizedBox(height: AppDimensions.spacingL),
-          TextField(
-            controller: _bioCtrl,
-            maxLines: 3,
-            maxLength: 300,
-            decoration: const InputDecoration(
-              labelText: 'Biographie',
-              prefixIcon: Icon(Icons.info_outline_rounded),
-              hintText:   'Parlez-nous de vous...',
-              alignLabelWithHint: true,
+            const SizedBox(height: AppDimensions.spacingL),
+            DropdownButtonFormField<String>(
+              initialValue: _city,
+              decoration: const InputDecoration(
+                labelText: 'Ville',
+                prefixIcon: Icon(Icons.location_city_rounded),
+              ),
+              items: [
+                const DropdownMenuItem(value: null, child: Text('Non spécifiée')),
+                ...['Douala', 'Yaoundé', 'Bafoussam', 'Bamenda', 'Garoua',
+                    'Maroua', 'Ngaoundéré', 'Bertoua', 'Ebolowa', 'Kribi',
+                    'Limbe', 'Buea', 'Kumba', 'Nkongsamba', 'Dschang',
+                    'Foumban', 'Edéa', 'Loum', 'Mbouda', 'Sangmélima']
+                    .map((c) => DropdownMenuItem(value: c, child: Text(c))),
+              ],
+              onChanged: (v) => setState(() => _city = v),
             ),
-          ),
-          const SizedBox(height: AppDimensions.spacingL),
-          if (_loading)
-            const Center(child: CircularProgressIndicator()),
-        ],
+            const SizedBox(height: AppDimensions.spacingL),
+            TextField(
+              controller: _bioCtrl,
+              maxLines: 3,
+              maxLength: 300,
+              decoration: const InputDecoration(
+                labelText: 'Biographie',
+                prefixIcon: Icon(Icons.info_outline_rounded),
+                hintText:   'Parlez-nous de vous...',
+                alignLabelWithHint: true,
+              ),
+            ),
+            const SizedBox(height: AppDimensions.spacingL),
+            if (_loading)
+              const Center(child: CircularProgressIndicator()),
+          ],
+        ),
       ),
     );
   }

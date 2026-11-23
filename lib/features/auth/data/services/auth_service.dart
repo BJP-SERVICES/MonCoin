@@ -35,40 +35,40 @@ class AuthService {
   }
 
   // ── Connexion avec Google ────────────────────────────────────
-  /// Pré-requis :
-  /// 1. Configurer Google OAuth dans Supabase Dashboard
-  ///    → Authentication → Providers → Google
-  /// 2. Renseigner GOOGLE_WEB_CLIENT_ID dans --dart-define
-  /// 3. Ajouter le SHA-1 de votre keystore dans Google Cloud Console
+  /// Supporte à la fois Google Sign-In natif (idToken) et OAuth Browser fallback.
   Future<AuthResponse?> signInWithGoogle() async {
     final webClientId = AppConfig.googleWebClientId;
-    if (webClientId.isEmpty) {
-      throw const AuthException(
-        'Google Sign-In non configuré. '
-        'Ajoutez GOOGLE_WEB_CLIENT_ID dans --dart-define.',
+
+    try {
+      final googleSignIn = GoogleSignIn(
+        serverClientId: webClientId.isNotEmpty ? webClientId : null,
+        scopes: ['email', 'profile'],
       );
+
+      final account = await googleSignIn.signIn();
+      if (account == null) return null; // L'utilisateur a volontairement annulé
+
+      final auth = await account.authentication;
+      final idToken = auth.idToken;
+
+      if (idToken != null) {
+        return await _client.auth.signInWithIdToken(
+          provider: OAuthProvider.google,
+          idToken: idToken,
+          accessToken: auth.accessToken,
+        );
+      }
+    } catch (_) {
+      // Fallback OAuth web/app avec redirection mobi://auth/callback
+      // Utile si le SHA-1 n'est pas encore enregistré sur Google Cloud sur cette machine
     }
 
-    final googleSignIn = GoogleSignIn(
-      serverClientId: webClientId,
-      scopes: ['email', 'profile'],
+    // Tentative via le flux OAuth Supabase standard
+    await _client.auth.signInWithOAuth(
+      OAuthProvider.google,
+      redirectTo: 'mobi://auth/callback',
     );
-
-    final account = await googleSignIn.signIn();
-    if (account == null) return null; // L'utilisateur a annulé
-
-    final auth = await account.authentication;
-    final idToken = auth.idToken;
-
-    if (idToken == null) {
-      throw const AuthException('Impossible d\'obtenir le token Google.');
-    }
-
-    return _client.auth.signInWithIdToken(
-      provider: OAuthProvider.google,
-      idToken: idToken,
-      accessToken: auth.accessToken,
-    );
+    return null;
   }
 
   // ── Réinitialisation du mot de passe ────────────────────────

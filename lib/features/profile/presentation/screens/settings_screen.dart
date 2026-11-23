@@ -13,22 +13,37 @@ class SettingsScreen extends ConsumerWidget {
   static const String supportPhoneDisplay = '+237 688 55 99 00';
   static const String appVersion = '1.0.0 (Build 1)';
 
-  Future<void> _launchUrl(BuildContext context, String urlString) async {
+  Future<void> _launchUrl(
+    BuildContext context,
+    String urlString, {
+    String? errorMessage,
+  }) async {
     final uri = Uri.parse(urlString);
     try {
-      if (await canLaunchUrl(uri)) {
-        await launchUrl(uri, mode: LaunchMode.externalApplication);
-      } else {
-        if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Impossible d\'ouvrir le lien : $urlString')),
-          );
-        }
+      bool launched = false;
+      try {
+        launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      } catch (_) {
+        launched = false;
+      }
+      if (!launched) {
+        launched = await launchUrl(uri, mode: LaunchMode.platformDefault);
+      }
+      if (!launched && context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(errorMessage ?? 'Impossible d\'ouvrir l\'application correspondante.'),
+            backgroundColor: AppColors.error,
+          ),
+        );
       }
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Erreur : $e')),
+          SnackBar(
+            content: Text(errorMessage ?? 'Erreur lors de l\'ouverture du lien.'),
+            backgroundColor: AppColors.error,
+          ),
         );
       }
     }
@@ -39,17 +54,33 @@ class SettingsScreen extends ConsumerWidget {
         ? 'Hello MOBI team, I would like to contact you regarding the application.'
         : 'Bonjour l\'équipe MOBI, je souhaite vous contacter au sujet de l\'application.';
     final url = 'https://wa.me/237688559900?text=${Uri.encodeComponent(text)}';
-    _launchUrl(context, url);
+    _launchUrl(
+      context,
+      url,
+      errorMessage: isEnglish
+          ? 'WhatsApp is not installed. Contact number: +237 688 55 99 00'
+          : 'WhatsApp n\'est pas installé. Numéro : +237 688 55 99 00',
+    );
   }
 
   void _openEmail(BuildContext context, bool isEnglish) {
     final subject = isEnglish ? 'Contact MOBI Support' : 'Contact Support MOBI';
     final url = 'mailto:$supportEmail?subject=${Uri.encodeComponent(subject)}';
-    _launchUrl(context, url);
+    _launchUrl(
+      context,
+      url,
+      errorMessage: isEnglish
+          ? 'No email app found. Contact email: $supportEmail'
+          : 'Aucune application de messagerie trouvée. Email : $supportEmail',
+    );
   }
 
   void _openCall(BuildContext context) {
-    _launchUrl(context, 'tel:$supportPhone');
+    _launchUrl(
+      context,
+      'tel:$supportPhone',
+      errorMessage: 'Impossible de lancer l\'appel. Numéro : $supportPhoneDisplay',
+    );
   }
 
   @override

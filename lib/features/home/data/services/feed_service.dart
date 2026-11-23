@@ -32,12 +32,68 @@ class FeedService {
         query = query.eq('category_id', categoryIdFilter);
       }
 
-      final response = await query
-          .order('created_at', ascending: false)
-          .range(offset, offset + limit - 1)
-          .timeout(const Duration(seconds: 6));
+      List<dynamic> list = [];
+      try {
+        final response = await query
+            .order('created_at', ascending: false)
+            .range(offset, offset + limit - 1)
+            .timeout(const Duration(seconds: 6));
+        list = response as List<dynamic>;
+      } catch (_) {
+        // En cas d'erreur de jointure PostgREST (ex: relation profiles non exposée),
+        // récupération résiliente des posts avec médias et enrichissement dynamique des auteurs
+        var fallbackQuery = _client
+            .from('posts')
+            .select('*, post_media(*)')
+            .eq('is_published', true);
 
-      final list = response as List<dynamic>;
+        if (cityFilter != null && cityFilter.trim().isNotEmpty) {
+          fallbackQuery = fallbackQuery.eq('city', cityFilter.trim());
+        }
+
+        if (categoryIdFilter != null) {
+          fallbackQuery = fallbackQuery.eq('category_id', categoryIdFilter);
+        }
+
+        final fallbackRes = await fallbackQuery
+            .order('created_at', ascending: false)
+            .range(offset, offset + limit - 1)
+            .timeout(const Duration(seconds: 6));
+
+        list = (fallbackRes as List<dynamic>)
+            .map((e) => Map<String, dynamic>.from(e as Map))
+            .toList();
+
+        // Enrichissement des profils auteurs
+        final userIds = list
+            .map((p) => p['user_id'] as String?)
+            .whereType<String>()
+            .toSet()
+            .toList();
+
+        if (userIds.isNotEmpty) {
+          try {
+            final profilesRes = await _client
+                .from('profiles')
+                .select()
+                .inFilter('id', userIds)
+                .timeout(const Duration(seconds: 3));
+
+            final profilesMap = {
+              for (final p in profilesRes as List<dynamic>)
+                (p as Map)['id'] as String: p
+            };
+
+            for (final item in list) {
+              final uid = item['user_id'] as String?;
+              if (uid != null && profilesMap.containsKey(uid)) {
+                item['profiles'] = profilesMap[uid];
+              }
+            }
+          } catch (_) {}
+        }
+      }
+
       if (list.isEmpty) return [];
 
       final rawPosts = list

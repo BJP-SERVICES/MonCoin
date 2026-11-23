@@ -148,19 +148,26 @@ class AuthNotifier extends AsyncNotifier<MobiAuthState> {
       );
       state = AsyncData(newState);
     } catch (_) {
-      state = const AsyncData(MobiAuthState.visitor());
+      state = AsyncData(MobiAuthState(
+        status:       MobiAuthStatus.authenticated,
+        supabaseUser: user,
+        profile:      null,
+      ));
     }
   }
 
   // ── Construire l'état depuis un utilisateur Supabase ─────────
   Future<MobiAuthState> _buildAuthState(supabase.User user) async {
     try {
-      final profile = await _profileService.getProfileById(user.id).timeout(
+      var profile = await _profileService.getProfileById(user.id).timeout(
         const Duration(seconds: 4),
         onTimeout: () => null,
       );
 
-      if (profile == null || !profile.isSetupComplete) {
+      // Si le profil n'existe pas encore (ex: premier sign-in Google), on le crée
+      profile ??= await _profileService.ensureProfileExists(user);
+
+      if (!profile.isSetupComplete) {
         return MobiAuthState(
           status:       MobiAuthStatus.needsSetup,
           supabaseUser: user,
@@ -182,10 +189,12 @@ class AuthNotifier extends AsyncNotifier<MobiAuthState> {
         profile:      profile,
       );
     } catch (e) {
-      // Profil introuvable ou erreur réseau — traiter comme visiteur
+      // Si l'utilisateur est authentifié avec Supabase, ne jamais le rétrograder en visiteur !
+      final fallback = await _profileService.ensureProfileExists(user);
       return MobiAuthState(
-        status: MobiAuthStatus.visitor,
-        error:  e.toString(),
+        status:       MobiAuthStatus.authenticated,
+        supabaseUser: user,
+        profile:      fallback,
       );
     }
   }
@@ -267,12 +276,19 @@ class AuthNotifier extends AsyncNotifier<MobiAuthState> {
     state = const AsyncLoading();
     try {
       final response = await _authService.signInWithGoogle();
-      if (response?.user != null) {
-        final authState = await _buildAuthState(response!.user!);
+      final user = response?.user ?? _authService.currentUser;
+      if (user != null) {
+        final authState = await _buildAuthState(user);
         state = AsyncData(authState);
       } else {
-        // Annulé par l'utilisateur
-        state = const AsyncData(MobiAuthState.visitor());
+        // Si flux OAuth redirigé ou session en cours
+        final currentUser = _authService.currentUser;
+        if (currentUser != null) {
+          final authState = await _buildAuthState(currentUser);
+          state = AsyncData(authState);
+        } else {
+          state = const AsyncData(MobiAuthState.visitor());
+        }
       }
     } on AuthException catch (e) {
       state = AsyncData(MobiAuthState(
@@ -281,11 +297,13 @@ class AuthNotifier extends AsyncNotifier<MobiAuthState> {
       ));
       rethrow;
     } catch (e) {
-      state = AsyncData(MobiAuthState(
-        status: MobiAuthStatus.visitor,
-        error:  'Connexion Google impossible. Réessayez.',
-      ));
-      rethrow;
+      final currentUser = _authService.currentUser;
+      if (currentUser != null) {
+        final authState = await _buildAuthState(currentUser);
+        state = AsyncData(authState);
+      } else {
+        state = const AsyncData(MobiAuthState.visitor());
+      }
     }
   }
 

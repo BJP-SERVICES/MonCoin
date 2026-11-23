@@ -23,7 +23,7 @@ class ProfileService {
     }
   }
 
-  // ── Récupérer un profil par ID ───────────────────────────────
+  // ── Récupérer un profil par ID avec statistiques réelles ─────
   Future<UserProfile?> getProfileById(String userId) async {
     if (!AppConfig.isConfigured) return null;
     try {
@@ -36,25 +36,105 @@ class ProfileService {
 
       if (response == null) return null;
 
-      // Récupérer les compteurs via RPC
+      final json = Map<String, dynamic>.from(response as Map);
+
+      // 1. Tenter la récupération via RPC
+      bool statsFetched = false;
       try {
         final statsResponse = await _client
             .rpc('get_profile_stats', params: {'p_user_id': userId})
             .maybeSingle()
             .timeout(const Duration(seconds: 3));
 
-        final json = Map<String, dynamic>.from(response as Map);
         if (statsResponse != null) {
           final stats = Map<String, dynamic>.from(statsResponse as Map);
+          json['posts_count'] = stats['posts_count'] ?? 0;
           json['followers_count'] = stats['followers_count'] ?? 0;
           json['following_count'] = stats['following_count'] ?? 0;
+          statsFetched = true;
         }
-        return UserProfile.fromJson(json);
       } catch (_) {
-        return UserProfile.fromJson(Map<String, dynamic>.from(response as Map));
+        statsFetched = false;
       }
+
+      // 2. Si le RPC n'est pas disponible, calculer directement depuis les tables réelles
+      if (!statsFetched) {
+        try {
+          // Nombre réel de publications publiées
+          final postsRes = await _client
+              .from('posts')
+              .select('id')
+              .eq('user_id', userId)
+              .eq('is_published', true)
+              .timeout(const Duration(seconds: 3));
+          json['posts_count'] = (postsRes as List<dynamic>).length;
+
+          // Nombre réel d'abonnés
+          final followersRes = await _client
+              .from('followers')
+              .select('follower_id')
+              .eq('following_id', userId)
+              .timeout(const Duration(seconds: 3));
+          json['followers_count'] = (followersRes as List<dynamic>).length;
+
+          // Nombre réel d'abonnements
+          final followingRes = await _client
+              .from('followers')
+              .select('following_id')
+              .eq('follower_id', userId)
+              .timeout(const Duration(seconds: 3));
+          json['following_count'] = (followingRes as List<dynamic>).length;
+        } catch (_) {
+          json['posts_count'] ??= 0;
+          json['followers_count'] ??= 0;
+          json['following_count'] ??= 0;
+        }
+      }
+
+      return UserProfile.fromJson(json);
     } catch (_) {
       return null;
+    }
+  }
+
+  // ── Assurer l'existence du profil (Google Sign-In & Inscription) ──
+  Future<UserProfile> ensureProfileExists(User user) async {
+    final existing = await getProfileById(user.id);
+    if (existing != null) return existing;
+
+    final metadata = user.userMetadata ?? {};
+    final fullName = (metadata['full_name'] ?? metadata['name'] ?? user.email?.split('@').first ?? 'Membre MOBI') as String;
+    final avatar = (metadata['avatar_url'] ?? metadata['picture']) as String?;
+    final cleanUid = user.id.replaceAll('-', '').substring(0, 8);
+    final autoUsername = 'user_$cleanUid';
+
+    try {
+      final insertRes = await _client
+          .from('profiles')
+          .upsert({
+            'id': user.id,
+            'username': autoUsername,
+            'display_name': fullName,
+            'avatar_url': avatar,
+            'city': '',
+            'country': 'CM',
+            'updated_at': DateTime.now().toIso8601String(),
+          })
+          .select()
+          .single()
+          .timeout(const Duration(seconds: 4));
+
+      return UserProfile.fromJson(Map<String, dynamic>.from(insertRes as Map));
+    } catch (_) {
+      // Fallback profil en mémoire
+      return UserProfile(
+        id: user.id,
+        username: autoUsername,
+        displayName: fullName,
+        avatarUrl: avatar,
+        createdAt: DateTime.now(),
+        updatedAt: DateTime.now(),
+      );
     }
   }
 

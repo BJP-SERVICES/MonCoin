@@ -15,7 +15,8 @@ class UserProfile {
   final bool isVerified;
   final String role;
 
-  // Compteurs (non stockés en BDD, calculés via RPC)
+  // Compteurs (calculés à partir des données réelles de publications et abonnements)
+  final int postsCount;
   final int followersCount;
   final int followingCount;
 
@@ -33,6 +34,7 @@ class UserProfile {
     this.isActive = true,
     this.isVerified = false,
     this.role = 'member',
+    this.postsCount = 0,
     this.followersCount = 0,
     this.followingCount = 0,
   });
@@ -57,6 +59,7 @@ class UserProfile {
       isActive:      json['is_active'] as bool? ?? true,
       isVerified:    json['is_verified'] as bool? ?? false,
       role:          json['role'] as String? ?? 'member',
+      postsCount:    json['posts_count'] as int? ?? 0,
       followersCount: json['followers_count'] as int? ?? 0,
       followingCount: json['following_count'] as int? ?? 0,
     );
@@ -78,6 +81,7 @@ class UserProfile {
       'is_active':      isActive,
       'is_verified':    isVerified,
       'role':           role,
+      'posts_count':    postsCount,
       'followers_count': followersCount,
       'following_count': followingCount,
     };
@@ -108,6 +112,7 @@ class UserProfile {
     bool? isActive,
     bool? isVerified,
     String? role,
+    int? postsCount,
     int? followersCount,
     int? followingCount,
   }) {
@@ -125,6 +130,7 @@ class UserProfile {
       isActive:       isActive ?? this.isActive,
       isVerified:     isVerified ?? this.isVerified,
       role:           role ?? this.role,
+      postsCount:     postsCount ?? this.postsCount,
       followersCount: followersCount ?? this.followersCount,
       followingCount: followingCount ?? this.followingCount,
     );
