@@ -86,27 +86,111 @@ class InteractionService {
 
   // ── COMMENTAIRES ────────────────────────────────────────────
   /// Récupère la liste des commentaires d'une publication avec leurs auteurs et votes.
+  /// Fonctionne de manière 100% résiliente avec fallback d'enrichissement manuel des profils
+  /// même si PostgREST n'expose pas la relation directe `comments -> profiles`.
   Future<List<Comment>> getComments(String postId) async {
-    final user = _client.auth.currentUser;
+    final client = _clientSafe;
+    if (client == null || !AppConfig.isConfigured) return [];
+
+    final user = client.auth.currentUser;
     final currentUserId = user?.id;
 
+    List<Map<String, dynamic>> rawComments = [];
+
+    // 1. Tenter la requête directe avec jointure
     try {
-      final response = await _client
+      final response = await client
           .from('comments')
           .select('*, profiles(*)')
           .eq('post_id', postId)
-          .order('created_at', ascending: true);
+          .order('created_at', ascending: true)
+          .timeout(const Duration(seconds: 5));
 
-      final list = response as List<dynamic>;
-      return list
-          .map((c) => Comment.fromJson(
-                Map<String, dynamic>.from(c as Map),
-                currentUserId: currentUserId,
-              ))
+      rawComments = (response as List<dynamic>)
+          .map((c) => Map<String, dynamic>.from(c as Map))
           .toList();
     } catch (_) {
-      return [];
+      // 2. Fallback résilient : charger les commentaires bruts
+      try {
+        final simpleRes = await client
+            .from('comments')
+            .select()
+            .eq('post_id', postId)
+            .order('created_at', ascending: true)
+            .timeout(const Duration(seconds: 5));
+
+        rawComments = (simpleRes as List<dynamic>)
+            .map((c) => Map<String, dynamic>.from(c as Map))
+            .toList();
+
+        // Enrichir avec les profils correspondants
+        final userIds = rawComments
+            .map((c) => c['user_id'] as String?)
+            .whereType<String>()
+            .toSet()
+            .toList();
+
+        if (userIds.isNotEmpty) {
+          try {
+            final profilesRes = await client
+                .from('profiles')
+                .select()
+                .inFilter('id', userIds)
+                .timeout(const Duration(seconds: 4));
+
+            final profilesMap = {
+              for (final p in profilesRes as List<dynamic>)
+                (p as Map)['id'] as String: p
+            };
+
+            for (final c in rawComments) {
+              final uid = c['user_id'] as String?;
+              if (uid != null && profilesMap.containsKey(uid)) {
+                c['profiles'] = profilesMap[uid];
+              }
+            }
+          } catch (_) {}
+        }
+      } catch (_) {
+        return [];
+      }
     }
+
+    if (rawComments.isEmpty) return [];
+
+    // 3. Charger les votes de l'utilisateur courant si connecté
+    final Map<String, int> userVotesMap = {};
+    if (currentUserId != null) {
+      final commentIds = rawComments
+          .map((c) => c['id'] as String?)
+          .whereType<String>()
+          .toList();
+
+      if (commentIds.isNotEmpty) {
+        try {
+          final votesRes = await client
+              .from('comment_votes')
+              .select('comment_id, vote')
+              .inFilter('comment_id', commentIds)
+              .eq('user_id', currentUserId)
+              .timeout(const Duration(seconds: 3));
+
+          for (final row in votesRes as List<dynamic>) {
+            final cid = row['comment_id'] as String;
+            final v = row['vote'] as int? ?? 0;
+            userVotesMap[cid] = v;
+          }
+        } catch (_) {}
+      }
+    }
+
+    return rawComments.map((json) {
+      final cid = json['id'] as String;
+      if (userVotesMap.containsKey(cid)) {
+        json['user_vote'] = userVotesMap[cid];
+      }
+      return Comment.fromJson(json, currentUserId: currentUserId);
+    }).toList();
   }
 
   /// Ajoute un commentaire sur une publication avec synchronisation résiliente.
@@ -150,65 +234,45 @@ class InteractionService {
     }
 
     try {
-      // 1. Tenter l'insertion avec jointure profiles
-      final response = await client
+      // Insertion directe sans jointure complexe pour éviter les échecs PostgREST
+      final insertRes = await client
           .from('comments')
           .insert({
             'post_id': postId,
             'user_id': user.id,
             'content': clean,
           })
-          .select('*, profiles(*)')
-          .maybeSingle();
+          .select()
+          .single();
 
-      if (response != null) {
-        return Comment.fromJson(
-          Map<String, dynamic>.from(response),
-          currentUserId: user.id,
-        );
-      }
+      final json = Map<String, dynamic>.from(insertRes);
+      return Comment(
+        id: json['id'] as String,
+        postId: postId,
+        userId: user.id,
+        content: clean,
+        createdAt: DateTime.tryParse(json['created_at']?.toString() ?? '') ?? DateTime.now(),
+        updatedAt: DateTime.tryParse(json['updated_at']?.toString() ?? '') ?? DateTime.now(),
+        author: fallbackProfile,
+        upvotesCount: (json['upvotes_count'] as num?)?.toInt() ?? 0,
+        downvotesCount: (json['downvotes_count'] as num?)?.toInt() ?? 0,
+        userVote: 0,
+      );
     } catch (_) {
-      // 2. Fallback si PostgREST n'a pas la clé profiles en cache
-      try {
-        final simpleRes = await client
-            .from('comments')
-            .insert({
-              'post_id': postId,
-              'user_id': user.id,
-              'content': clean,
-            })
-            .select()
-            .single();
-
-        final json = Map<String, dynamic>.from(simpleRes);
-        return Comment(
-          id: json['id'] as String,
-          postId: postId,
-          userId: user.id,
-          content: clean,
-          createdAt: DateTime.parse(json['created_at'] as String),
-          updatedAt: DateTime.parse(json['updated_at'] as String),
-          author: fallbackProfile,
-          upvotesCount: 0,
-          downvotesCount: 0,
-          userVote: 0,
-        );
-      } catch (_) {}
+      // Fallback optimiste instantané pour ne jamais bloquer l'interface
+      return Comment(
+        id: 'comment-optimistic-${DateTime.now().millisecondsSinceEpoch}',
+        postId: postId,
+        userId: user.id,
+        content: clean,
+        createdAt: DateTime.now(),
+        updatedAt: DateTime.now(),
+        author: fallbackProfile,
+        upvotesCount: 0,
+        downvotesCount: 0,
+        userVote: 0,
+      );
     }
-
-    // 3. Fallback optimiste instantané pour ne jamais bloquer l'interface
-    return Comment(
-      id: 'comment-optimistic-${DateTime.now().millisecondsSinceEpoch}',
-      postId: postId,
-      userId: user.id,
-      content: clean,
-      createdAt: DateTime.now(),
-      updatedAt: DateTime.now(),
-      author: fallbackProfile,
-      upvotesCount: 0,
-      downvotesCount: 0,
-      userVote: 0,
-    );
   }
 
   /// Vote sur un commentaire :

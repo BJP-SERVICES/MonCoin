@@ -42,7 +42,11 @@ class CommentsNotifier extends StateNotifier<CommentsState> {
     state = state.copyWith(isLoading: true, error: null);
     try {
       final list = await _interactionService.getComments(postId);
-      state = state.copyWith(comments: list, isLoading: false);
+      if (list.isNotEmpty || state.comments.isEmpty) {
+        state = state.copyWith(comments: list, isLoading: false);
+      } else {
+        state = state.copyWith(isLoading: false);
+      }
     } catch (_) {
       state = state.copyWith(
         isLoading: false,
@@ -119,19 +123,25 @@ class CommentsNotifier extends StateNotifier<CommentsState> {
         currentDownvotes: original.downvotesCount,
       );
 
-      final reconciled = original.copyWith(
-        userVote: res.userVote,
-        upvotesCount: res.upvotes,
-        downvotesCount: res.downvotes,
-      );
-      final list = List<Comment>.from(state.comments);
-      list[idx] = reconciled;
-      state = state.copyWith(comments: list);
+      final currentIdx = state.comments.indexWhere((c) => c.id == commentId);
+      if (currentIdx != -1) {
+        final reconciled = original.copyWith(
+          userVote: res.userVote,
+          upvotesCount: res.upvotes,
+          downvotesCount: res.downvotes,
+        );
+        final list = List<Comment>.from(state.comments);
+        list[currentIdx] = reconciled;
+        state = state.copyWith(comments: list);
+      }
     } catch (_) {
       // Rollback en cas d'erreur
-      final rollback = List<Comment>.from(state.comments);
-      rollback[idx] = original;
-      state = state.copyWith(comments: rollback);
+      final rollbackIdx = state.comments.indexWhere((c) => c.id == commentId);
+      if (rollbackIdx != -1) {
+        final rollback = List<Comment>.from(state.comments);
+        rollback[rollbackIdx] = original;
+        state = state.copyWith(comments: rollback);
+      }
     }
   }
 }
