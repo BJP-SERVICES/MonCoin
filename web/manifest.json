@@ -1,11 +1,11 @@
 {
-    "name": "mobi",
-    "short_name": "mobi",
+    "name": "MOBI — Move In Living",
+    "short_name": "MOBI",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#0F0F1A",
+    "theme_color": "#FF6B35",
+    "description": "Découverte des meilleurs lieux, restaurants et loisirs au Cameroun.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
