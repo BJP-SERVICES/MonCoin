@@ -11,6 +11,8 @@ import '../../../../core/widgets/member_action_sheet.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../../home/presentation/widgets/post_card.dart';
 import '../../../top_mobi/presentation/widgets/rating_dialog.dart';
+import '../../../../shared/models/place.dart';
+import '../../data/services/explore_service.dart';
 import '../providers/explore_notifier.dart';
 
 class PlaceDetailScreen extends ConsumerWidget {
@@ -81,11 +83,11 @@ class PlaceDetailScreen extends ConsumerWidget {
                             imageUrl: place.coverImageUrl!,
                             fit: BoxFit.cover,
                             placeholder: (_, __) => Container(color: AppColors.neutral200),
-                            errorWidget: (_, __, ___) => _buildPlaceholder(place.name),
+                            errorWidget: (_, __, ___) => _buildPlaceholder(place),
                           ),
                         )
                       else
-                        _buildPlaceholder(place.name),
+                        _buildPlaceholder(place),
 
                       // Gradient assombrissant pour visibilité
                       Container(
@@ -384,25 +386,34 @@ class PlaceDetailScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildPlaceholder(String name) {
-    return Container(
-      color: AppColors.primary,
-      child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.place_rounded, size: 56, color: Colors.white70),
-            const SizedBox(height: 8),
-            Text(
-              name,
-              style: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w700,
-                fontSize: 18,
-                fontFamily: 'Poppins',
+  Widget _buildPlaceholder(Place place) {
+    final defaultUrl = ExploreService.getDefaultCoverForCategory(
+      categoryId: place.categoryId,
+      city: place.city,
+    );
+    return CachedNetworkImage(
+      imageUrl: defaultUrl,
+      fit: BoxFit.cover,
+      placeholder: (_, __) => Container(color: AppColors.neutral200),
+      errorWidget: (_, __, ___) => Container(
+        color: AppColors.primary,
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.place_rounded, size: 56, color: Colors.white70),
+              const SizedBox(height: 8),
+              Text(
+                place.name,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 18,
+                  fontFamily: 'Poppins',
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

@@ -122,6 +122,36 @@ class ExploreService {
     'Bamenda',
   ];
 
+  /// Photo par défaut haute définition adaptée à la catégorie et à la ville camerounaise
+  static String getDefaultCoverForCategory({int? categoryId, String? city}) {
+    final lowerCity = city?.toLowerCase() ?? '';
+    if (lowerCity.contains('kribi') || lowerCity.contains('limb') || categoryId == 4) {
+      // Plages & Détente (Kribi, Limbé)
+      return 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=800&q=80';
+    }
+    switch (categoryId) {
+      case 1: // Restaurant
+        return 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=800&q=80';
+      case 2: // Fast Food & Street Food
+        return 'https://images.unsplash.com/photo-1550547660-d9450f859349?w=800&q=80';
+      case 3: // Café & Glacier
+        return 'https://images.unsplash.com/photo-1501339847302-ac426a4a7cbb?w=800&q=80';
+      case 4: // Plages & Détente
+        return 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=800&q=80';
+      case 5: // Hôtel & Hébergement
+        return 'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800&q=80';
+      case 6: // Bar, Lounge & Sorties
+        return 'https://images.unsplash.com/photo-1514933651103-005eec06c04b?w=800&q=80';
+      case 7: // Culture, Art & Monuments
+        return 'https://images.unsplash.com/photo-1518998053901-5348d3961a04?w=800&q=80';
+      case 8: // Nature & Randonnée
+      case 9: // Parcs & Réserves
+        return 'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?w=800&q=80';
+      default:
+        return 'https://images.unsplash.com/photo-1469854523086-cc02fe5d8800?w=800&q=80';
+    }
+  }
+
   /// Récupère les lieux selon les critères de recherche et filtres
   Future<List<Place>> getPlaces({
     String? query,
@@ -172,10 +202,11 @@ class ExploreService {
 
         // Récupérer le nombre de publications et la photo de couverture
         try {
+          final placeName = json['name'] as String? ?? '';
           final postsRes = await _client
               .from('posts')
               .select('id, post_media(*)')
-              .eq('place_id', placeId)
+              .or('place_id.eq.$placeId,place_name.ilike."$placeName"')
               .eq('is_published', true)
               .limit(1)
               .timeout(const Duration(seconds: 3));
@@ -186,10 +217,19 @@ class ExploreService {
             final firstPost = postsList.first as Map<String, dynamic>;
             final mediaList = firstPost['post_media'] as List<dynamic>?;
             if (mediaList != null && mediaList.isNotEmpty) {
-              json['cover_image_url'] = mediaList.first['url'];
+              final firstMedia = mediaList.first as Map<String, dynamic>;
+              json['cover_image_url'] = (firstMedia['thumbnail_url'] ?? firstMedia['url']) as String?;
             }
           }
         } catch (_) {}
+
+        // Fallback photo haute définition authentique du Cameroun pour cette catégorie/ville
+        if (json['cover_image_url'] == null) {
+          json['cover_image_url'] = getDefaultCoverForCategory(
+            categoryId: json['category_id'] as int?,
+            city: json['city'] as String?,
+          );
+        }
 
         places.add(Place.fromJson(json));
       }
@@ -220,8 +260,11 @@ class ExploreService {
           .maybeSingle()
           .timeout(const Duration(seconds: 5));
 
+      Map<String, dynamic> placeJson;
+
       if (placeRes == null) {
         // Tentative de récupération depuis la table posts pour éviter "Lieu introuvable"
+        Map<String, dynamic>? dynamicPlaceMap;
         try {
           final postRes = await _client
               .from('posts')
@@ -238,45 +281,93 @@ class ExploreService {
             final lng = (pMap['longitude'] as num?)?.toDouble();
             final mediaList = pMap['post_media'] as List<dynamic>? ?? [];
             final cover = mediaList.isNotEmpty
-                ? (mediaList.first['url'] ?? mediaList.first['thumbnail_url']) as String?
+                ? (mediaList.first['thumbnail_url'] ?? mediaList.first['url']) as String?
                 : null;
 
-            final dynamicPlace = Place(
-              id: placeId,
-              name: placeName,
-              city: city,
-              latitude: lat,
-              longitude: lng,
-              coverImageUrl: cover,
-              createdAt: DateTime.now(),
-              updatedAt: DateTime.now(),
-            );
-            return PlaceDetails(place: dynamicPlace, posts: []);
+            dynamicPlaceMap = {
+              'id': placeId,
+              'name': placeName,
+              'city': city,
+              'latitude': lat,
+              'longitude': lng,
+              'cover_image_url': cover ?? getDefaultCoverForCategory(city: city),
+              'created_at': DateTime.now().toIso8601String(),
+              'updated_at': DateTime.now().toIso8601String(),
+              if (pMap['categories'] != null) 'categories': pMap['categories'],
+            };
           }
         } catch (_) {}
 
-        if (sample != null) return PlaceDetails(place: sample, posts: []);
-        return null;
+        if (dynamicPlaceMap != null) {
+          placeJson = dynamicPlaceMap;
+        } else if (sample != null) {
+          return PlaceDetails(place: sample, posts: []);
+        } else {
+          return null;
+        }
+      } else {
+        placeJson = Map<String, dynamic>.from(placeRes as Map);
       }
 
-      final placeJson = Map<String, dynamic>.from(placeRes as Map);
+      final placeName = placeJson['name'] as String? ?? '';
 
-      // Récupérer les publications liées à ce lieu
-      final postsRes = await _client
-          .from('posts')
-          .select('*, profiles(*), post_media(*), categories(*)')
-          .eq('place_id', placeId)
-          .eq('is_published', true)
-          .order('created_at', ascending: false)
-          .timeout(const Duration(seconds: 5));
+      // Récupérer les publications liées à ce lieu de manière résiliente
+      // (sans jointure directe profiles(*) qui échoue sous PostgREST PGRST200)
+      List<dynamic> postsRaw = [];
+      try {
+        final postsRes = await _client
+            .from('posts')
+            .select('*, post_media(*), categories(*)')
+            .or('place_id.eq.$placeId,place_name.ilike."$placeName"')
+            .eq('is_published', true)
+            .order('created_at', ascending: false)
+            .timeout(const Duration(seconds: 5));
+        postsRaw = postsRes as List<dynamic>;
+      } catch (_) {}
 
-      final postsList = (postsRes as List<dynamic>)
-          .map((p) => Post.fromJson(Map<String, dynamic>.from(p as Map)))
+      // Enrichissement des profils auteurs pour chaque post
+      final userIds = postsRaw
+          .map((p) => (p as Map)['user_id'] as String?)
+          .whereType<String>()
+          .toSet()
           .toList();
+
+      final profilesMap = <String, Map<String, dynamic>>{};
+      if (userIds.isNotEmpty) {
+        try {
+          final profRes = await _client
+              .from('profiles')
+              .select('*')
+              .filter('id', 'in', userIds)
+              .timeout(const Duration(seconds: 4));
+          for (final prof in profRes as List<dynamic>) {
+            final pMap = Map<String, dynamic>.from(prof as Map);
+            profilesMap[pMap['id'] as String] = pMap;
+          }
+        } catch (_) {}
+      }
+
+      final postsList = <Post>[];
+      for (final item in postsRaw) {
+        final pMap = Map<String, dynamic>.from(item as Map);
+        final authorId = pMap['user_id'] as String?;
+        if (authorId != null && profilesMap.containsKey(authorId)) {
+          pMap['profiles'] = profilesMap[authorId];
+        }
+        try {
+          postsList.add(Post.fromJson(pMap));
+        } catch (_) {}
+      }
 
       placeJson['posts_count'] = postsList.length;
       if (postsList.isNotEmpty && postsList.first.media.isNotEmpty) {
-        placeJson['cover_image_url'] = postsList.first.media.first.url;
+        final firstMedia = postsList.first.media.first;
+        placeJson['cover_image_url'] = firstMedia.thumbnailUrl ?? firstMedia.url;
+      } else if (placeJson['cover_image_url'] == null) {
+        placeJson['cover_image_url'] = getDefaultCoverForCategory(
+          categoryId: placeJson['category_id'] as int?,
+          city: placeJson['city'] as String?,
+        );
       }
 
       final place = Place.fromJson(placeJson);

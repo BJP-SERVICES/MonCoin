@@ -5,6 +5,7 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_dimensions.dart';
 import '../../../../core/router/route_names.dart';
 import '../../../../shared/models/place.dart';
+import '../../data/services/explore_service.dart';
 
 /// Carte affichant un lieu dans la vue liste d'exploration
 class PlaceCard extends StatelessWidget {
@@ -186,29 +187,41 @@ class PlaceCard extends StatelessWidget {
   }
 
   Widget _buildPlaceholder() {
-    return Container(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [AppColors.primaryLight, AppColors.primary],
-        ),
+    final defaultUrl = ExploreService.getDefaultCoverForCategory(
+      categoryId: place.categoryId,
+      city: place.city,
+    );
+    return CachedNetworkImage(
+      imageUrl: defaultUrl,
+      fit: BoxFit.cover,
+      placeholder: (_, __) => Container(
+        color: AppColors.neutral200,
+        child: const Center(child: CircularProgressIndicator(strokeWidth: 2)),
       ),
-      child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.place_rounded, size: 48, color: Colors.white70),
-            const SizedBox(height: 8),
-            Text(
-              place.name,
-              style: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w600,
-                fontSize: 14,
+      errorWidget: (_, __, ___) => Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [AppColors.primaryLight, AppColors.primary],
+          ),
+        ),
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.place_rounded, size: 48, color: Colors.white70),
+              const SizedBox(height: 8),
+              Text(
+                place.name,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 14,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
