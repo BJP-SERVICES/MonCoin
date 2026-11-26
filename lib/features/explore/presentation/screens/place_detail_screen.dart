@@ -220,19 +220,21 @@ class PlaceDetailScreen extends ConsumerWidget {
                           ),
                         ),
                         child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Row(
                               children: [
                                 // Note globale
                                 Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                                   decoration: BoxDecoration(
                                     color: AppColors.accent,
                                     borderRadius: BorderRadius.circular(AppDimensions.radiusM),
                                   ),
                                   child: Row(
+                                    mainAxisSize: MainAxisSize.min,
                                     children: [
-                                      const Icon(Icons.star_rounded, color: Colors.white, size: 22),
+                                      const Icon(Icons.star_rounded, color: Colors.white, size: 20),
                                       const SizedBox(width: 4),
                                       Text(
                                         place.averageRating > 0
@@ -241,7 +243,7 @@ class PlaceDetailScreen extends ConsumerWidget {
                                         style: const TextStyle(
                                           color: Colors.white,
                                           fontWeight: FontWeight.w800,
-                                          fontSize: 16,
+                                          fontSize: 15,
                                           fontFamily: 'Poppins',
                                         ),
                                       ),
@@ -259,7 +261,10 @@ class PlaceDetailScreen extends ConsumerWidget {
                                           fontWeight: FontWeight.w700,
                                           fontFamily: 'Poppins',
                                         ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
                                       ),
+                                      const SizedBox(height: 2),
                                       Text(
                                         place.reviewsCount > 0
                                             ? '${place.reviewsCount} avis enregistrés'
@@ -267,37 +272,47 @@ class PlaceDetailScreen extends ConsumerWidget {
                                         style: theme.textTheme.bodySmall?.copyWith(
                                           color: AppColors.textSecondary,
                                         ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
                                       ),
                                     ],
                                   ),
                                 ),
-                                // Bouton Noter
-                                OutlinedButton.icon(
-                                  style: OutlinedButton.styleFrom(
-                                    foregroundColor: AppColors.primary,
-                                    side: const BorderSide(color: AppColors.primary),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(20),
-                                    ),
-                                  ),
-                                  icon: const Icon(Icons.rate_review_outlined, size: 16),
-                                  label: const Text('Noter'),
-                                  onPressed: () {
-                                    if (!isAuth) {
-                                      MemberActionSheet.show(
-                                        context,
-                                        featureTitle: 'Noter cet endroit',
-                                      );
-                                    } else {
-                                      RatingSheet.show(
-                                        context,
-                                        placeId: place.id,
-                                        placeName: place.name,
-                                      );
-                                    }
-                                  },
-                                ),
                               ],
+                            ),
+                            const SizedBox(height: 12),
+                            // Bouton Noter sur toute la largeur (aéré et lisible)
+                            SizedBox(
+                              width: double.infinity,
+                              child: OutlinedButton.icon(
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: AppColors.primary,
+                                  side: const BorderSide(color: AppColors.primary),
+                                  padding: const EdgeInsets.symmetric(vertical: 10),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                ),
+                                icon: const Icon(Icons.rate_review_outlined, size: 16),
+                                label: const Text(
+                                  'Donner mon avis sur ce lieu',
+                                  style: TextStyle(fontWeight: FontWeight.w600, fontFamily: 'Poppins'),
+                                ),
+                                onPressed: () {
+                                  if (!isAuth) {
+                                    MemberActionSheet.show(
+                                      context,
+                                      featureTitle: 'Noter cet endroit',
+                                    );
+                                  } else {
+                                    RatingSheet.show(
+                                      context,
+                                      placeId: place.id,
+                                      placeName: place.name,
+                                    );
+                                  }
+                                },
+                              ),
                             ),
                           ],
                         ),
