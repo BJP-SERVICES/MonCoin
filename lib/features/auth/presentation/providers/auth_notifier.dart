@@ -319,6 +319,37 @@ class AuthNotifier extends AsyncNotifier<MobiAuthState> {
     await _authService.resetPassword(email);
   }
 
+  // ── Vérification du code OTP de récupération ─────────────────
+  Future<void> verifyRecoveryOtp({
+    required String email,
+    required String token,
+  }) async {
+    final response = await _authService.verifyRecoveryOtp(
+      email: email,
+      token: token,
+    );
+    if (response.user != null) {
+      final authState = await _buildAuthState(response.user!);
+      state = AsyncData(authState);
+    }
+  }
+
+  // ── Mise à jour du mot de passe (après validation OTP) ───────
+  Future<void> updatePassword(String newPassword) async {
+    await _authService.updatePassword(newPassword);
+  }
+
+  // ── Changement de mot de passe (depuis les paramètres) ───────
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    await _authService.changePassword(
+      currentPassword: currentPassword,
+      newPassword: newPassword,
+    );
+  }
+
   // ── Déconnexion ──────────────────────────────────────────────
   Future<void> signOut() async {
     await _authService.signOut();

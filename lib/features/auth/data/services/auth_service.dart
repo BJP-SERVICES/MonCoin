@@ -92,6 +92,53 @@ class AuthService {
     );
   }
 
+  // ── Vérification du code OTP de récupération (Mot de passe oublié) ──
+  Future<AuthResponse> verifyRecoveryOtp({
+    required String email,
+    required String token,
+  }) async {
+    return await _client.auth.verifyOTP(
+      email: email.trim(),
+      token: token.trim(),
+      type: OtpType.recovery,
+    );
+  }
+
+  // ── Changement de mot de passe depuis les paramètres du compte ──
+  Future<UserResponse> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    final user = currentUser;
+    if (user == null || user.email == null) {
+      throw const AuthException('Utilisateur non connecté.');
+    }
+
+    // Ré-authentification pour prouver l'identité
+    await _client.auth.signInWithPassword(
+      email: user.email!,
+      password: currentPassword,
+    );
+
+    // Mise à jour sécurisée du mot de passe
+    return await _client.auth.updateUser(
+      UserAttributes(password: newPassword),
+    );
+  }
+
+  // ── Détection si le compte connecté est un compte Google OAuth ──
+  bool get isGoogleAccount {
+    final user = currentUser;
+    if (user == null) return false;
+    final provider = user.appMetadata['provider'] as String?;
+    if (provider == 'google') return true;
+    final identities = user.identities;
+    if (identities != null && identities.any((i) => i.provider == 'google')) {
+      return true;
+    }
+    return false;
+  }
+
   // ── Mise à jour du mot de passe (après reset) ────────────────
   Future<UserResponse> updatePassword(String newPassword) async {
     return _client.auth.updateUser(

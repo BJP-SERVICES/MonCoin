@@ -1,9 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_dimensions.dart';
 import '../../../../core/providers/app_providers.dart';
+import '../../../../core/router/route_names.dart';
+import '../../../../core/utils/snackbar_utils.dart';
+import '../../../../core/utils/validators.dart';
+import '../../../auth/data/services/auth_service.dart';
+import '../../../auth/presentation/providers/auth_providers.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -83,12 +89,237 @@ class SettingsScreen extends ConsumerWidget {
     );
   }
 
+  void _showGoogleAccountDialog(BuildContext context, bool isEnglish) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Row(
+          children: [
+            const Icon(Icons.g_mobiledata_rounded, size: 32, color: AppColors.primary),
+            const SizedBox(width: 8),
+            Text(
+              isEnglish ? 'Google Account' : 'Compte Google',
+              style: const TextStyle(fontWeight: FontWeight.bold, fontFamily: 'Poppins'),
+            ),
+          ],
+        ),
+        content: Text(
+          isEnglish
+              ? 'Your MOBI account is secured with Google OAuth. Your password and recovery options are managed directly by Google.'
+              : 'Votre compte MOBI est connecté via Google. Votre mot de passe et vos options de récupération sont gérés de manière sécurisée par Google.',
+          style: const TextStyle(height: 1.4, fontSize: 13),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(isEnglish ? 'Close' : 'Fermer'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () {
+              Navigator.pop(ctx);
+              _launchUrl(context, 'https://myaccount.google.com/security');
+            },
+            child: Text(isEnglish ? 'Manage Google Security' : 'Gérer la sécurité Google'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showChangePasswordDialog(BuildContext context, WidgetRef ref, bool isEnglish) {
+    final formKey = GlobalKey<FormState>();
+    final currentPassCtrl = TextEditingController();
+    final newPassCtrl = TextEditingController();
+    final confirmPassCtrl = TextEditingController();
+    bool obscureCurrent = true;
+    bool obscureNew = true;
+    bool obscureConfirm = true;
+    bool loading = false;
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setState) => AlertDialog(
+          title: Row(
+            children: [
+              const Icon(Icons.lock_reset_rounded, color: AppColors.primary),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  isEnglish ? 'Change Password' : 'Modifier le mot de passe',
+                  style: const TextStyle(fontWeight: FontWeight.bold, fontFamily: 'Poppins', fontSize: 17),
+                ),
+              ),
+            ],
+          ),
+          content: SingleChildScrollView(
+            child: Form(
+              key: formKey,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    isEnglish
+                        ? 'For security reasons, please confirm your current password before setting a new one.'
+                        : 'Pour votre sécurité, confirmez votre mot de passe actuel avant de définir le nouveau.',
+                    style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                  ),
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    controller: currentPassCtrl,
+                    obscureText: obscureCurrent,
+                    decoration: InputDecoration(
+                      labelText: isEnglish ? 'Current Password' : 'Mot de passe actuel',
+                      prefixIcon: const Icon(Icons.lock_outline_rounded, size: 20),
+                      suffixIcon: IconButton(
+                        icon: Icon(obscureCurrent ? Icons.visibility_outlined : Icons.visibility_off_outlined, size: 20),
+                        onPressed: () => setState(() => obscureCurrent = !obscureCurrent),
+                      ),
+                    ),
+                    validator: (v) => (v == null || v.isEmpty) ? (isEnglish ? 'Required' : 'Requis') : null,
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: newPassCtrl,
+                    obscureText: obscureNew,
+                    decoration: InputDecoration(
+                      labelText: isEnglish ? 'New Password' : 'Nouveau mot de passe',
+                      prefixIcon: const Icon(Icons.vpn_key_outlined, size: 20),
+                      suffixIcon: IconButton(
+                        icon: Icon(obscureNew ? Icons.visibility_outlined : Icons.visibility_off_outlined, size: 20),
+                        onPressed: () => setState(() => obscureNew = !obscureNew),
+                      ),
+                    ),
+                    validator: MobiValidators.password,
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: confirmPassCtrl,
+                    obscureText: obscureConfirm,
+                    decoration: InputDecoration(
+                      labelText: isEnglish ? 'Confirm New Password' : 'Confirmer le mot de passe',
+                      prefixIcon: const Icon(Icons.check_rounded, size: 20),
+                      suffixIcon: IconButton(
+                        icon: Icon(obscureConfirm ? Icons.visibility_outlined : Icons.visibility_off_outlined, size: 20),
+                        onPressed: () => setState(() => obscureConfirm = !obscureConfirm),
+                      ),
+                    ),
+                    validator: (v) {
+                      if (v != newPassCtrl.text) {
+                        return isEnglish ? 'Passwords do not match' : 'Les mots de passe ne correspondent pas';
+                      }
+                      return null;
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: loading ? null : () => Navigator.pop(ctx),
+              child: Text(isEnglish ? 'Cancel' : 'Annuler'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: loading
+                  ? null
+                  : () async {
+                      if (!formKey.currentState!.validate()) return;
+                      setState(() => loading = true);
+                      try {
+                        await ref.read(authProvider.notifier).changePassword(
+                              currentPassword: currentPassCtrl.text,
+                              newPassword: newPassCtrl.text,
+                            );
+                        if (context.mounted) {
+                          Navigator.pop(ctx);
+                          MobiSnackbar.success(
+                            context,
+                            isEnglish
+                                ? 'Password updated successfully!'
+                                : 'Mot de passe mis à jour avec succès !',
+                          );
+                        }
+                      } catch (e) {
+                        setState(() => loading = false);
+                        if (context.mounted) {
+                          MobiSnackbar.error(
+                            context,
+                            isEnglish
+                                ? 'Current password incorrect or update failed.'
+                                : 'Mot de passe actuel incorrect ou erreur de mise à jour.',
+                          );
+                        }
+                      }
+                    },
+              child: loading
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                    )
+                  : Text(isEnglish ? 'Update' : 'Mettre à jour'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showLogoutDialog(BuildContext context, WidgetRef ref, bool isEnglish) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(isEnglish ? 'Log Out' : 'Déconnexion'),
+        content: Text(
+          isEnglish
+              ? 'Are you sure you want to log out of MOBI?'
+              : 'Êtes-vous sûr de vouloir vous déconnecter de MOBI ?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(isEnglish ? 'Cancel' : 'Annuler'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.error,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () async {
+              Navigator.pop(ctx);
+              await ref.read(authProvider.notifier).signOut();
+              if (context.mounted) {
+                MobiSnackbar.info(
+                  context,
+                  isEnglish ? 'Logged out successfully.' : 'Vous êtes déconnecté.',
+                );
+              }
+            },
+            child: Text(isEnglish ? 'Log Out' : 'Se déconnecter'),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final isDark = ref.watch(themeModeProvider);
     final currentLang = ref.watch(appLanguageProvider);
     final isLite = ref.watch(mobiLiteModeProvider);
     final isEnglish = currentLang == 'en';
+    final isAuth = ref.watch(isAuthenticatedProvider);
+    final isGoogleAccount = AuthService.instance.isGoogleAccount;
 
     final theme = Theme.of(context);
     final cardColor = theme.cardColor;
@@ -222,7 +453,100 @@ class SettingsScreen extends ConsumerWidget {
 
           const SizedBox(height: AppDimensions.spacingXxl),
 
-          // ── 2. CONTACTER L'ÉQUIPE MOBI ────────────────────────────
+          // ── 2. COMPTE & SÉCURITÉ ──────────────────────────────────
+          _SectionTitle(title: isEnglish ? 'Account & Security' : 'Compte & Sécurité'),
+          Card(
+            elevation: 0,
+            color: cardColor,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppDimensions.radiusL),
+              side: BorderSide(color: theme.dividerColor.withValues(alpha: 0.15)),
+            ),
+            child: Column(
+              children: [
+                if (isAuth) ...[
+                  // Modifier le mot de passe
+                  ListTile(
+                    leading: Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: AppColors.primary.withValues(alpha: 0.12),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.lock_reset_rounded, color: AppColors.primary, size: 20),
+                    ),
+                    title: Text(
+                      isEnglish ? 'Change Password' : 'Modifier le mot de passe',
+                      style: const TextStyle(fontWeight: FontWeight.w600, fontFamily: 'Poppins'),
+                    ),
+                    subtitle: Text(
+                      isGoogleAccount
+                          ? (isEnglish ? 'Managed securely by Google' : 'Compte géré de manière sécurisée par Google')
+                          : (isEnglish ? 'Update your account password' : 'Mettez à jour le mot de passe de votre compte'),
+                      style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                    ),
+                    trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14),
+                    onTap: () {
+                      if (isGoogleAccount) {
+                        _showGoogleAccountDialog(context, isEnglish);
+                      } else {
+                        _showChangePasswordDialog(context, ref, isEnglish);
+                      }
+                    },
+                  ),
+                  const Divider(height: 1, indent: 56),
+
+                  // Déconnexion
+                  ListTile(
+                    leading: Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: AppColors.error.withValues(alpha: 0.12),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.logout_rounded, color: AppColors.error, size: 20),
+                    ),
+                    title: Text(
+                      isEnglish ? 'Log Out' : 'Se déconnecter',
+                      style: const TextStyle(fontWeight: FontWeight.w600, fontFamily: 'Poppins', color: AppColors.error),
+                    ),
+                    subtitle: Text(
+                      isEnglish ? 'Sign out of your account on this device' : 'Fermer votre session sur cet appareil',
+                      style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                    ),
+                    trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14),
+                    onTap: () => _showLogoutDialog(context, ref, isEnglish),
+                  ),
+                ] else ...[
+                  // Se connecter
+                  ListTile(
+                    leading: Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: AppColors.primary.withValues(alpha: 0.12),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.login_rounded, color: AppColors.primary, size: 20),
+                    ),
+                    title: Text(
+                      isEnglish ? 'Sign In / Sign Up' : 'Se connecter / S\'inscrire',
+                      style: const TextStyle(fontWeight: FontWeight.w600, fontFamily: 'Poppins', color: AppColors.primary),
+                    ),
+                    subtitle: Text(
+                      isEnglish ? 'Create an account to unlock all features' : 'Créez un compte pour débloquer toutes les fonctionnalités',
+                      style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                    ),
+                    trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14),
+                    onTap: () => context.push(RouteNames.signIn),
+                  ),
+                ],
+              ],
+            ),
+          ),
+
+          const SizedBox(height: AppDimensions.spacingXxl),
+
+          // ── 3. CONTACTER L'ÉQUIPE MOBI ────────────────────────────
           _SectionTitle(title: isEnglish ? 'Contact the MOBI Team' : 'Contacter l\'équipe MOBI'),
           Card(
             elevation: 0,
@@ -306,7 +630,7 @@ class SettingsScreen extends ConsumerWidget {
 
           const SizedBox(height: AppDimensions.spacingXxl),
 
-          // ── 3. À PROPOS DE MOBI ──────────────────────────────────
+          // ── 4. À PROPOS DE MOBI ──────────────────────────────────
           _SectionTitle(title: isEnglish ? 'About MOBI' : 'À propos de MOBI'),
           Card(
             elevation: 0,
