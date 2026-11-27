@@ -30,11 +30,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       final location = state.matchedLocation;
       final uri = state.uri;
 
-      // ── OAuth callback : Supabase redirige avec #access_token=... ──
-      // GoRouter ne peut pas matcher le fragment, donc on redirige
-      // vers le splash pour que Supabase récupère la session depuis le hash.
+      // ── OAuth callback (PKCE ?code=... ou Implicit #access_token=...) ──
+      // Et racine '/' : toujours rediriger vers le splash si ce n'est pas déjà /splash
       final fragment = uri.fragment;
-      if (fragment.contains('access_token') || fragment.contains('refresh_token')) {
+      final isOAuthCallback = uri.queryParameters.containsKey('code') ||
+          fragment.contains('access_token') ||
+          fragment.contains('refresh_token');
+
+      if (location == '/' || (isOAuthCallback && location != RouteNames.splash)) {
         return RouteNames.splash;
       }
 
@@ -64,7 +67,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       return null;
     },
     routes: [
-      // ── Splash ────────────────────────────────────────────────
+      // ── Racine & Splash ───────────────────────────────────────
+      GoRoute(
+        path: '/',
+        builder: (_, __) => const SplashScreen(),
+      ),
       GoRoute(
         path: RouteNames.splash,
         builder: (_, __) => const SplashScreen(),

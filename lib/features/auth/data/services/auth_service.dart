@@ -36,38 +36,40 @@ class AuthService {
   }
 
   // ── Connexion avec Google ────────────────────────────────────
-  /// Supporte à la fois Google Sign-In natif (idToken) et OAuth Browser fallback.
+  /// Sur mobile : Google Sign-In natif (idToken) avec fallback OAuth.
+  /// Sur Web : Flux OAuth Supabase direct (évite l'erreur 401 invalid_client / no registered origin).
   Future<AuthResponse?> signInWithGoogle() async {
     final webClientId = AppConfig.googleWebClientId;
 
-    try {
-      final googleSignIn = GoogleSignIn(
-        clientId: kIsWeb && webClientId.isNotEmpty ? webClientId : null,
-        serverClientId: webClientId.isNotEmpty ? webClientId : null,
-        scopes: ['email', 'profile'],
-      );
-
-      final account = await googleSignIn.signIn();
-      if (account == null) return null; // L'utilisateur a volontairement annulé
-
-      final auth = await account.authentication;
-      final idToken = auth.idToken;
-
-      if (idToken != null) {
-        return await _client.auth.signInWithIdToken(
-          provider: OAuthProvider.google,
-          idToken: idToken,
-          accessToken: auth.accessToken,
+    if (!kIsWeb) {
+      try {
+        final googleSignIn = GoogleSignIn(
+          serverClientId: webClientId.isNotEmpty ? webClientId : null,
+          scopes: ['email', 'profile'],
         );
+
+        final account = await googleSignIn.signIn();
+        if (account == null) return null; // L'utilisateur a volontairement annulé
+
+        final auth = await account.authentication;
+        final idToken = auth.idToken;
+
+        if (idToken != null) {
+          return await _client.auth.signInWithIdToken(
+            provider: OAuthProvider.google,
+            idToken: idToken,
+            accessToken: auth.accessToken,
+          );
+        }
+      } catch (e) {
+        debugPrint('Google Sign-In direct error: $e');
       }
-    } catch (e) {
-      debugPrint('Google Sign-In direct error: $e');
     }
 
-    // Tentative via le flux OAuth Supabase standard
+    // Flux OAuth Supabase standard (Web & fallback mobile)
     try {
-      // En mode Web, rediriger explicitement vers l'URL du site en cours
-      final redirectUrl = kIsWeb ? '${Uri.base.origin}/' : 'mobi://auth/callback';
+      // En mode Web, rediriger vers /splash sur l'origine en cours
+      final redirectUrl = kIsWeb ? '${Uri.base.origin}/splash' : 'mobi://auth/callback';
       await _client.auth.signInWithOAuth(
         OAuthProvider.google,
         redirectTo: redirectUrl,
