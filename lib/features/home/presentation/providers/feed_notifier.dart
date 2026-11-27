@@ -4,6 +4,7 @@ import '../../../../core/services/local_cache_service.dart';
 import '../../../../core/providers/app_providers.dart';
 import '../../data/services/feed_service.dart';
 import '../../data/services/interaction_service.dart';
+import '../../../publish/data/services/publish_service.dart';
 
 /// État du fil d'actualité MOBI.
 class FeedState {
@@ -281,6 +282,28 @@ class FeedNotifier extends StateNotifier<FeedState> {
     final updated = List<Post>.from(state.posts);
     updated[index] = current.copyWith(commentsCount: current.commentsCount + 1);
     state = state.copyWith(posts: updated);
+  }
+
+  // ── Suppression réactive d'une publication dans le fil ─────────
+  void removePost(String postId) {
+    final updated = state.posts.where((p) => p.id != postId).toList();
+    state = state.copyWith(posts: updated);
+    _cache.cachePosts(updated);
+  }
+
+  // ── Supprimer la publication (optimiste + backend) ────────────
+  Future<void> deletePost(String postId, {String? postAuthorId}) async {
+    final original = List<Post>.from(state.posts);
+    removePost(postId);
+
+    try {
+      await PublishService.instance.deletePost(postId, postAuthorId: postAuthorId);
+    } catch (e) {
+      // Rollback en cas d'échec
+      state = state.copyWith(posts: original);
+      _cache.cachePosts(original);
+      rethrow;
+    }
   }
 }
 

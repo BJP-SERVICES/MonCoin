@@ -5,6 +5,7 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_dimensions.dart';
 import '../../../../core/widgets/mobi_empty_state.dart';
 import '../../../../shared/models/content_report.dart';
+import '../../../../shared/models/post.dart';
 import '../../../../shared/models/user_profile.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
 import '../providers/admin_notifier.dart';
@@ -571,15 +572,25 @@ class _PostsTab extends ConsumerWidget {
                               ),
                               title: Text(post.title, style: const TextStyle(fontWeight: FontWeight.bold)),
                               subtitle: Text('${post.placeName} • ${post.city}'),
-                              trailing: Switch(
-                                value: post.isPublished,
-                                activeTrackColor: AppColors.primary,
-                                onChanged: (_) {
-                                  ref.read(adminPostsProvider.notifier).togglePostVisibility(
-                                        post.id,
-                                        post.isPublished,
-                                      );
-                                },
+                              trailing: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Switch(
+                                    value: post.isPublished,
+                                    activeTrackColor: AppColors.primary,
+                                    onChanged: (_) {
+                                      ref.read(adminPostsProvider.notifier).togglePostVisibility(
+                                            post.id,
+                                            post.isPublished,
+                                          );
+                                    },
+                                  ),
+                                  IconButton(
+                                    icon: const Icon(Icons.delete_outline_rounded, color: AppColors.error, size: 20),
+                                    tooltip: 'Supprimer définitivement',
+                                    onPressed: () => _confirmDeletePost(ctx, ref, post),
+                                  ),
+                                ],
                               ),
                             ),
                           );
@@ -588,6 +599,40 @@ class _PostsTab extends ConsumerWidget {
                     ),
         ),
       ],
+    );
+  }
+
+  void _confirmDeletePost(BuildContext context, WidgetRef ref, Post post) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Supprimer cette publication ?'),
+        content: Text(
+          'Voulez-vous supprimer définitivement "${post.title}" ?\n\nCette action est irréversible et supprimera le post, ses photos et ses commentaires.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Annuler'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.error,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () async {
+              Navigator.pop(ctx);
+              await ref.read(adminPostsProvider.notifier).deletePost(post.id);
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Publication supprimée.')),
+                );
+              }
+            },
+            child: const Text('Supprimer'),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -13,6 +13,7 @@ import '../../../auth/data/services/profile_service.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../../auth/presentation/providers/auth_notifier.dart';
 import '../../../home/presentation/providers/feed_notifier.dart';
+import '../../../publish/data/services/publish_service.dart';
 
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
@@ -463,15 +464,15 @@ class _Stat extends StatelessWidget {
 // Grille des publications réelles de l'utilisateur
 // ============================================================
 
-class _UserPostsGrid extends StatefulWidget {
+class _UserPostsGrid extends ConsumerStatefulWidget {
   final String userId;
   const _UserPostsGrid({required this.userId});
 
   @override
-  State<_UserPostsGrid> createState() => _UserPostsGridState();
+  ConsumerState<_UserPostsGrid> createState() => _UserPostsGridState();
 }
 
-class _UserPostsGridState extends State<_UserPostsGrid> {
+class _UserPostsGridState extends ConsumerState<_UserPostsGrid> {
   List<Map<String, dynamic>> _posts = [];
   bool _loading = true;
 
@@ -505,8 +506,90 @@ class _UserPostsGridState extends State<_UserPostsGrid> {
     }
   }
 
+  void _confirmDeletePost(BuildContext context, String postId, String title, {bool closeFullScreen = false}) {
+    showDialog(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: AppColors.error.withValues(alpha: 0.12),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(Icons.delete_outline_rounded, color: AppColors.error, size: 24),
+            ),
+            const SizedBox(width: 12),
+            const Expanded(
+              child: Text(
+                'Supprimer la publication ?',
+                style: TextStyle(fontFamily: 'Poppins', fontSize: 17, fontWeight: FontWeight.bold),
+              ),
+            ),
+          ],
+        ),
+        content: Text(
+          'Voulez-vous supprimer définitivement "$title" ?\n\nCette action est irréversible et supprimera le post, ses photos et ses commentaires.',
+          style: const TextStyle(fontSize: 14, color: AppColors.textSecondary),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogCtx),
+            child: const Text('Annuler', style: TextStyle(color: AppColors.textSecondary)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.error,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            ),
+            onPressed: () async {
+              Navigator.pop(dialogCtx);
+              if (closeFullScreen && Navigator.canPop(context)) {
+                Navigator.pop(context);
+              }
+              await _deletePost(postId);
+            },
+            child: const Text('Supprimer'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _deletePost(String postId) async {
+    try {
+      await PublishService.instance.deletePost(postId, postAuthorId: widget.userId);
+      if (mounted) {
+        setState(() {
+          _posts.removeWhere((p) => p['id'] == postId);
+        });
+      }
+      ref.read(feedProvider.notifier).removePost(postId);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Publication supprimée avec succès.')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Erreur: $e'), backgroundColor: AppColors.error),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final currentProfile = ref.watch(currentProfileProvider);
+    final isOwner = currentProfile?.id == widget.userId;
+    final isAdmin = currentProfile != null &&
+        (currentProfile.role == 'super_admin' || currentProfile.role == 'moderator' || currentProfile.role == 'admin');
+    final canDelete = isOwner || isAdmin;
+
     if (_loading) {
       return const Padding(
         padding: EdgeInsets.symmetric(vertical: 24),
@@ -546,7 +629,7 @@ class _UserPostsGridState extends State<_UserPostsGrid> {
             if (coverUrl != null) {
               Navigator.of(context).push(
                 MaterialPageRoute(
-                  builder: (_) => Scaffold(
+                  builder: (fullScreenCtx) => Scaffold(
                     backgroundColor: Colors.black,
                     appBar: AppBar(
                       backgroundColor: Colors.black,
@@ -555,6 +638,19 @@ class _UserPostsGridState extends State<_UserPostsGrid> {
                         post['place_name'] ?? post['title'] ?? 'MOBI',
                         style: const TextStyle(fontSize: 16),
                       ),
+                      actions: [
+                        if (canDelete)
+                          IconButton(
+                            icon: const Icon(Icons.delete_outline_rounded, color: AppColors.error),
+                            tooltip: 'Supprimer la publication',
+                            onPressed: () => _confirmDeletePost(
+                              fullScreenCtx,
+                              post['id'],
+                              post['title'] ?? 'cette publication',
+                              closeFullScreen: true,
+                            ),
+                          ),
+                      ],
                     ),
                     body: Center(
                       child: InteractiveViewer(
@@ -568,6 +664,34 @@ class _UserPostsGridState extends State<_UserPostsGrid> {
               );
             }
           },
+          onLongPress: canDelete
+              ? () {
+                  showModalBottomSheet(
+                    context: context,
+                    shape: const RoundedRectangleBorder(
+                      borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+                    ),
+                    builder: (ctx) => SafeArea(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          ListTile(
+                            leading: const Icon(Icons.delete_outline_rounded, color: AppColors.error),
+                            title: const Text(
+                              'Supprimer la publication',
+                              style: TextStyle(fontFamily: 'Poppins', color: AppColors.error, fontWeight: FontWeight.w600),
+                            ),
+                            onTap: () {
+                              Navigator.pop(ctx);
+                              _confirmDeletePost(context, post['id'], post['title'] ?? 'cette publication');
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }
+              : null,
           child: ClipRRect(
             borderRadius: BorderRadius.circular(10),
             child: Stack(

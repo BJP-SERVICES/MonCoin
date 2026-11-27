@@ -166,13 +166,71 @@ class PublishService {
     return Post.fromJson(Map<String, dynamic>.from(postResponse as Map));
   }
 
-  // ── Suppression d'une publication par son auteur ─────────────
-  Future<void> deletePost(String postId) async {
+  // ── Suppression d'une publication (auteur ou admin) ─────────
+  Future<void> deletePost(String postId, {String? postAuthorId}) async {
     final user = _client.auth.currentUser;
     if (user == null) throw Exception('Non connecté.');
 
-    // RLS garantit que seul l'auteur peut supprimer
-    await _client.from('posts').delete().eq('id', postId).eq('user_id', user.id);
+    final authorId = postAuthorId ?? user.id;
+
+    // 1. Nettoyage opportuniste des fichiers dans Supabase Storage
+    try {
+      final mediaRes = await _client
+          .from('post_media')
+          .select('url, thumbnail_url')
+          .eq('post_id', postId);
+      final mediaList = (mediaRes as List<dynamic>?) ?? [];
+      final List<String> pathsToDelete = [];
+
+      for (final m in mediaList) {
+        final url = m['url'] as String?;
+        final thumb = m['thumbnail_url'] as String?;
+        if (url != null) {
+          final path = _extractStoragePath(url, 'posts');
+          if (path != null) pathsToDelete.add(path);
+        }
+        if (thumb != null) {
+          final path = _extractStoragePath(thumb, 'posts');
+          if (path != null) pathsToDelete.add(path);
+        }
+      }
+
+      if (pathsToDelete.isNotEmpty) {
+        await _client.storage.from('posts').remove(pathsToDelete);
+      }
+    } catch (_) {
+      // Nettoyage storage opportuniste, ne bloque pas la suppression DB
+    }
+
+    // 2. Suppression en base de données
+    final isAuthor = authorId == user.id;
+    if (isAuthor) {
+      await _client.from('posts').delete().eq('id', postId).eq('user_id', user.id);
+    } else {
+      // Modérateur ou Super Admin
+      try {
+        await _client.rpc('admin_delete_post', params: {'p_post_id': postId});
+      } catch (_) {
+        try {
+          await _client.from('posts').delete().eq('id', postId);
+        } catch (_) {
+          // Fallback : masquer la publication
+          await _client.from('posts').update({'is_published': false}).eq('id', postId);
+        }
+      }
+    }
+  }
+
+  static String? _extractStoragePath(String publicUrl, String bucket) {
+    try {
+      final uri = Uri.parse(publicUrl);
+      final marker = '/storage/v1/object/public/$bucket/';
+      final index = uri.path.indexOf(marker);
+      if (index != -1) {
+        return uri.path.substring(index + marker.length);
+      }
+    } catch (_) {}
+    return null;
   }
 
   // ── Modification de la description/titre ─────────────────────

@@ -311,4 +311,22 @@ class AdminService {
       await _client.from('posts').update({'is_published': isPublished}).eq('id', postId);
     }
   }
+
+  /// Supprime définitivement une publication (réservé Modérateurs / Super Admins)
+  Future<void> deletePost(String postId) async {
+    if (!AppConfig.isConfigured) return;
+
+    try {
+      await _client.rpc('admin_delete_post', params: {'p_post_id': postId});
+    } catch (_) {
+      try {
+        await _client.from('posts').delete().eq('id', postId);
+      } catch (_) {
+        // Fallback: masquer la publication
+        try {
+          await togglePostVisibility(postId: postId, isPublished: false);
+        } catch (_) {}
+      }
+    }
+  }
 }

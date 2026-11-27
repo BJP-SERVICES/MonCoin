@@ -252,6 +252,16 @@ class AdminPostsNotifier extends StateNotifier<AdminPostsState> {
       state = state.copyWith(error: 'Erreur lors du changement de visibilité.');
     }
   }
+
+  Future<void> deletePost(String postId) async {
+    try {
+      await _service.deletePost(postId);
+      final updated = state.posts.where((p) => p.id != postId).toList();
+      state = state.copyWith(posts: updated);
+    } catch (e) {
+      state = state.copyWith(error: 'Erreur lors de la suppression de la publication.');
+    }
+  }
 }
 
 final adminPostsProvider = StateNotifierProvider<AdminPostsNotifier, AdminPostsState>((ref) {

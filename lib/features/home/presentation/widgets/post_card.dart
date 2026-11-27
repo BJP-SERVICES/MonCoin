@@ -21,11 +21,17 @@ import '../../../moderation/presentation/widgets/report_dialog.dart';
 import '../providers/feed_notifier.dart';
 import '../../data/services/interaction_service.dart';
 import 'comments_sheet.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 class PostCard extends ConsumerStatefulWidget {
   final Post post;
+  final VoidCallback? onPostDeleted;
 
-  const PostCard({super.key, required this.post});
+  const PostCard({
+    super.key,
+    required this.post,
+    this.onPostDeleted,
+  });
 
   @override
   ConsumerState<PostCard> createState() => _PostCardState();
@@ -40,6 +46,12 @@ class _PostCardState extends ConsumerState<PostCard> {
     final post = widget.post;
     final isAuth = ref.watch(isAuthenticatedProvider);
     final timeStr = timeago.format(post.createdAt, locale: 'fr');
+    final currentProfile = ref.watch(currentProfileProvider);
+    final currentUserId = currentProfile?.id ?? Supabase.instance.client.auth.currentUser?.id;
+    final isAuthor = currentUserId != null && (post.userId == currentUserId || post.author?.id == currentUserId);
+    final isAdminOrMod = currentProfile != null &&
+        (currentProfile.role == 'super_admin' || currentProfile.role == 'moderator' || currentProfile.role == 'admin');
+    final canDelete = isAuthor || isAdminOrMod;
 
     return Card(
       margin: const EdgeInsets.symmetric(
@@ -191,7 +203,7 @@ class _PostCardState extends ConsumerState<PostCard> {
                     },
                   ),
                 ],
-                // Menu options (Signalement Phase 8)
+                // Menu options (Signalement & Suppression Phase 9)
                 IconButton(
                   icon: const Icon(Icons.more_vert_rounded, size: 18),
                   color: AppColors.textSecondary,
@@ -207,23 +219,40 @@ class _PostCardState extends ConsumerState<PostCard> {
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            ListTile(
-                              leading: const Icon(Icons.flag_outlined, color: AppColors.error),
-                              title: const Text('Signaler cette publication', style: TextStyle(fontFamily: 'Poppins')),
-                              onTap: () {
-                                Navigator.pop(ctx);
-                                if (!isAuth) {
-                                  MemberActionSheet.show(context, featureTitle: 'le signalement');
-                                  return;
-                                }
-                                ReportDialog.show(
-                                  context,
-                                  targetType: ReportTargetType.post,
-                                  targetId: post.id,
-                                  targetTitle: post.title,
-                                );
-                              },
-                            ),
+                            if (canDelete)
+                              ListTile(
+                                leading: const Icon(Icons.delete_outline_rounded, color: AppColors.error),
+                                title: Text(
+                                  isAdminOrMod && !isAuthor ? 'Supprimer (Modération)' : 'Supprimer la publication',
+                                  style: const TextStyle(
+                                    fontFamily: 'Poppins',
+                                    color: AppColors.error,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                onTap: () {
+                                  Navigator.pop(ctx);
+                                  _confirmDeletePost(context, post, isAuthor: isAuthor);
+                                },
+                              ),
+                            if (!isAuthor)
+                              ListTile(
+                                leading: const Icon(Icons.flag_outlined, color: AppColors.error),
+                                title: const Text('Signaler cette publication', style: TextStyle(fontFamily: 'Poppins')),
+                                onTap: () {
+                                  Navigator.pop(ctx);
+                                  if (!isAuth) {
+                                    MemberActionSheet.show(context, featureTitle: 'le signalement');
+                                    return;
+                                  }
+                                  ReportDialog.show(
+                                    context,
+                                    targetType: ReportTargetType.post,
+                                    targetId: post.id,
+                                    targetTitle: post.title,
+                                  );
+                                },
+                              ),
                           ],
                         ),
                       ),
@@ -441,6 +470,81 @@ class _PostCardState extends ConsumerState<PostCard> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (ctx) => _LocationDetailSheet(post: post),
+    );
+  }
+
+  void _confirmDeletePost(BuildContext context, Post post, {required bool isAuthor}) {
+    showDialog(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: AppColors.error.withValues(alpha: 0.12),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(Icons.delete_outline_rounded, color: AppColors.error, size: 24),
+            ),
+            const SizedBox(width: 12),
+            const Expanded(
+              child: Text(
+                'Supprimer la publication ?',
+                style: TextStyle(fontFamily: 'Poppins', fontSize: 17, fontWeight: FontWeight.bold),
+              ),
+            ),
+          ],
+        ),
+        content: Text(
+          isAuthor
+              ? 'Cette action est irréversible. Votre publication, ses photos et ses commentaires seront définitivement supprimés.'
+              : 'En tant que modérateur/administrateur, cette action supprimera définitivement cette publication de la plateforme MOBI.',
+          style: const TextStyle(fontSize: 14, color: AppColors.textSecondary),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogCtx),
+            child: const Text('Annuler', style: TextStyle(color: AppColors.textSecondary)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.error,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            ),
+            onPressed: () async {
+              Navigator.pop(dialogCtx);
+              try {
+                await ref.read(feedProvider.notifier).deletePost(
+                      post.id,
+                      postAuthorId: post.userId,
+                    );
+                widget.onPostDeleted?.call();
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Publication supprimée avec succès.'),
+                      backgroundColor: AppColors.textPrimary,
+                    ),
+                  );
+                }
+              } catch (e) {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('Erreur lors de la suppression: $e'),
+                      backgroundColor: AppColors.error,
+                    ),
+                  );
+                }
+              }
+            },
+            child: const Text('Supprimer'),
+          ),
+        ],
+      ),
     );
   }
 
