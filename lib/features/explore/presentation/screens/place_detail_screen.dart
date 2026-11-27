@@ -345,28 +345,61 @@ class PlaceDetailScreen extends ConsumerWidget {
                       const SizedBox(height: 12),
 
                       if (posts.isEmpty)
-                        Container(
-                          padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 16),
-                          decoration: BoxDecoration(
-                            color: isDark ? AppColors.surfaceDark : AppColors.cardBackground,
-                            borderRadius: BorderRadius.circular(AppDimensions.radiusL),
-                            border: Border.all(
-                              color: isDark ? AppColors.borderDark : AppColors.border,
+                        GestureDetector(
+                          onTap: () {
+                            if (!isAuth) {
+                              MemberActionSheet.show(context, featureTitle: 'la publication');
+                              return;
+                            }
+                            context.go(RouteNames.publish);
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 16),
+                            decoration: BoxDecoration(
+                              color: isDark ? AppColors.surfaceDark : AppColors.cardBackground,
+                              borderRadius: BorderRadius.circular(AppDimensions.radiusL),
+                              border: Border.all(
+                                color: isDark ? AppColors.borderDark : AppColors.border,
+                              ),
                             ),
-                          ),
-                          child: Center(
-                            child: Column(
-                              children: [
-                                const Icon(Icons.camera_alt_outlined, size: 40, color: AppColors.textHint),
-                                const SizedBox(height: 8),
-                                Text(
-                                  'Soyez le premier à publier une photo de ce lieu !',
-                                  textAlign: TextAlign.center,
-                                  style: theme.textTheme.bodyMedium?.copyWith(
-                                    color: AppColors.textSecondary,
+                            child: Center(
+                              child: Column(
+                                children: [
+                                  const Icon(Icons.camera_alt_outlined, size: 40, color: AppColors.primary),
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    'Soyez le premier à publier une photo de ce lieu !',
+                                    textAlign: TextAlign.center,
+                                    style: theme.textTheme.bodyMedium?.copyWith(
+                                      color: AppColors.textSecondary,
+                                    ),
                                   ),
-                                ),
-                              ],
+                                  const SizedBox(height: 12),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.primary,
+                                      borderRadius: BorderRadius.circular(20),
+                                    ),
+                                    child: const Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(Icons.add_a_photo_rounded, size: 16, color: Colors.white),
+                                        SizedBox(width: 6),
+                                        Text(
+                                          'Publier maintenant',
+                                          style: TextStyle(
+                                            fontFamily: 'Poppins',
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w600,
+                                            color: Colors.white,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         ),

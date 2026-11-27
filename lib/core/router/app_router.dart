@@ -28,6 +28,15 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     debugLogDiagnostics: false,
     redirect: (context, state) {
       final location = state.matchedLocation;
+      final uri = state.uri;
+
+      // ── OAuth callback : Supabase redirige avec #access_token=... ──
+      // GoRouter ne peut pas matcher le fragment, donc on redirige
+      // vers le splash pour que Supabase récupère la session depuis le hash.
+      final fragment = uri.fragment;
+      if (fragment.contains('access_token') || fragment.contains('refresh_token')) {
+        return RouteNames.splash;
+      }
 
       // ── Splash : toujours accessible ──────────────────────────
       if (location == RouteNames.splash) return null;
