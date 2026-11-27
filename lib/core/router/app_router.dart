@@ -22,10 +22,22 @@ import '../../features/auth/presentation/screens/setup_profile_screen.dart';
 import '../../features/auth/presentation/providers/auth_providers.dart';
 import '../../features/auth/presentation/providers/auth_notifier.dart';
 
+class _RouterAuthRefreshNotifier extends ChangeNotifier {
+  _RouterAuthRefreshNotifier(Ref ref) {
+    ref.listen<MobiAuthStatus>(authStatusProvider, (_, __) {
+      notifyListeners();
+    });
+  }
+}
+
 final appRouterProvider = Provider<GoRouter>((ref) {
+  final refreshNotifier = _RouterAuthRefreshNotifier(ref);
+  ref.onDispose(refreshNotifier.dispose);
+
   return GoRouter(
     initialLocation: RouteNames.splash,
     debugLogDiagnostics: false,
+    refreshListenable: refreshNotifier,
     redirect: (context, state) {
       final location = state.matchedLocation;
       final uri = state.uri;

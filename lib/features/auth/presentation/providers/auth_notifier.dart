@@ -139,21 +139,34 @@ class AuthNotifier extends AsyncNotifier<MobiAuthState> {
     }
     try {
       final newState = await _buildAuthState(user).timeout(
-        const Duration(seconds: 4),
-        onTimeout: () => MobiAuthState(
-          status:       MobiAuthStatus.authenticated,
-          supabaseUser: user,
-          profile:      null,
-        ),
+        const Duration(seconds: 5),
+        onTimeout: () => _fallbackAuthState(user),
       );
       state = AsyncData(newState);
     } catch (_) {
-      state = AsyncData(MobiAuthState(
-        status:       MobiAuthStatus.authenticated,
-        supabaseUser: user,
-        profile:      null,
-      ));
+      state = AsyncData(_fallbackAuthState(user));
     }
+  }
+
+  MobiAuthState _fallbackAuthState(supabase.User user) {
+    final metadata = user.userMetadata ?? {};
+    final fullName = (metadata['full_name'] ?? metadata['name'] ?? user.email?.split('@').first ?? 'Membre MOBI') as String;
+    final avatar = (metadata['avatar_url'] ?? metadata['picture']) as String?;
+    final cleanUid = user.id.replaceAll('-', '');
+    final shortUid = cleanUid.length >= 8 ? cleanUid.substring(0, 8) : cleanUid;
+    final fallbackProfile = UserProfile(
+      id: user.id,
+      username: 'user_$shortUid',
+      displayName: fullName,
+      avatarUrl: avatar,
+      createdAt: DateTime.now(),
+      updatedAt: DateTime.now(),
+    );
+    return MobiAuthState(
+      status: MobiAuthStatus.authenticated,
+      supabaseUser: user,
+      profile: fallbackProfile,
+    );
   }
 
   // ── Construire l'état depuis un utilisateur Supabase ─────────

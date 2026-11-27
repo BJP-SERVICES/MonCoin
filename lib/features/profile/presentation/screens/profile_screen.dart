@@ -23,8 +23,38 @@ class ProfileScreen extends ConsumerWidget {
     final authStatus = ref.watch(authStatusProvider);
     final profile    = ref.watch(currentProfileProvider);
 
-    if (authStatus == MobiAuthStatus.authenticated && profile != null) {
+    if (authStatus == MobiAuthStatus.loading) {
+      return const Scaffold(
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    if ((authStatus == MobiAuthStatus.authenticated ||
+            authStatus == MobiAuthStatus.needsSetup) &&
+        profile != null) {
       return _AuthenticatedProfileView(profile: profile);
+    }
+
+    // Sécurité : si une session Supabase existe malgré un profil null
+    final supabaseUser = Supabase.instance.client.auth.currentUser;
+    if (supabaseUser != null) {
+      final meta = supabaseUser.userMetadata ?? {};
+      final fullName = (meta['full_name'] ??
+          meta['name'] ??
+          supabaseUser.email?.split('@').first ??
+          'Membre MOBI') as String;
+      final avatar = (meta['avatar_url'] ?? meta['picture']) as String?;
+      final cleanUid = supabaseUser.id.replaceAll('-', '');
+      final shortUid = cleanUid.length >= 8 ? cleanUid.substring(0, 8) : cleanUid;
+      final fallback = UserProfile(
+        id: supabaseUser.id,
+        username: 'user_$shortUid',
+        displayName: fullName,
+        avatarUrl: avatar,
+        createdAt: DateTime.now(),
+        updatedAt: DateTime.now(),
+      );
+      return _AuthenticatedProfileView(profile: fallback);
     }
 
     // Vue visiteur
