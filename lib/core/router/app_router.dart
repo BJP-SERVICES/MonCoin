@@ -31,11 +31,19 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       final uri = state.uri;
 
       // ── OAuth callback (PKCE ?code=... ou Implicit #access_token=...) ──
-      // Et racine '/' : toujours rediriger vers le splash si ce n'est pas déjà /splash
+      // Avec HashUrlStrategy sur Web, #access_token=... devient matchedLocation !
+      final fullUri = uri.toString();
       final fragment = uri.fragment;
-      final isOAuthCallback = uri.queryParameters.containsKey('code') ||
+      final isOAuthCallback = location.contains('access_token') ||
+          location.contains('refresh_token') ||
+          location.contains('error_description') ||
+          fullUri.contains('access_token=') ||
+          fullUri.contains('refresh_token=') ||
+          uri.queryParameters.containsKey('code') ||
           fragment.contains('access_token') ||
-          fragment.contains('refresh_token');
+          fragment.contains('refresh_token') ||
+          Uri.base.queryParameters.containsKey('code') ||
+          Uri.base.fragment.contains('access_token');
 
       if (location == '/' || (isOAuthCallback && location != RouteNames.splash)) {
         return RouteNames.splash;

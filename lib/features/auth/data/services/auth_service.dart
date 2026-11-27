@@ -68,8 +68,8 @@ class AuthService {
 
     // Flux OAuth Supabase standard (Web & fallback mobile)
     try {
-      // En mode Web, rediriger vers /splash sur l'origine en cours
-      final redirectUrl = kIsWeb ? '${Uri.base.origin}/splash' : 'mobi://auth/callback';
+      // En mode Web, rediriger vers l'origine racine (compatible HashUrlStrategy & PKCE)
+      final redirectUrl = kIsWeb ? '${Uri.base.origin}/' : 'mobi://auth/callback';
       await _client.auth.signInWithOAuth(
         OAuthProvider.google,
         redirectTo: redirectUrl,
