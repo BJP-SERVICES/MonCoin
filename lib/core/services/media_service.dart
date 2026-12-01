@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
@@ -6,10 +7,13 @@ import 'package:video_compress/video_compress.dart';
 import '../../shared/models/post_media.dart';
 import '../config/app_config.dart';
 
-/// Représente un média traité, compressé et prêt pour l'upload.
+/// Représente un média traité, compressé et prêt pour l'upload (Web & Mobile).
 class ProcessedMedia {
   final File file;
   final File? thumbnailFile;
+  final Uint8List? bytes;
+  final Uint8List? thumbnailBytes;
+  final String? webPath;
   final MediaType mediaType;
   final int fileSizeBytes;
   final int? width;
@@ -19,6 +23,9 @@ class ProcessedMedia {
   const ProcessedMedia({
     required this.file,
     this.thumbnailFile,
+    this.bytes,
+    this.thumbnailBytes,
+    this.webPath,
     required this.mediaType,
     required this.fileSizeBytes,
     this.width,
@@ -62,7 +69,7 @@ class MediaService {
     final List<ProcessedMedia> results = [];
     final toProcess = pickedFiles.take(maxImages);
     for (final xFile in toProcess) {
-      final processed = await _compressImage(File(xFile.path));
+      final processed = await _processImageXFile(xFile);
       if (processed != null) {
         results.add(processed);
       }
@@ -74,7 +81,7 @@ class MediaService {
   Future<ProcessedMedia?> pickSingleImage({ImageSource source = ImageSource.gallery}) async {
     final single = await _picker.pickImage(source: source);
     if (single == null) return null;
-    return _compressImage(File(single.path));
+    return _processImageXFile(single);
   }
 
   // ── Sélection de vidéo ──────────────────────────────────────
@@ -85,10 +92,68 @@ class MediaService {
     );
 
     if (pickedFile == null) return null;
-    return _compressVideo(File(pickedFile.path));
+    return _processVideoXFile(pickedFile);
   }
 
-  // ── Compression d'image ─────────────────────────────────────
+  // ── Traitement d'image (Web & Mobile avec fallback sûr) ─────
+  Future<ProcessedMedia?> _processImageXFile(XFile xFile) async {
+    if (kIsWeb) {
+      final bytes = await xFile.readAsBytes();
+      return ProcessedMedia(
+        file: File(xFile.path),
+        bytes: bytes,
+        webPath: xFile.path,
+        mediaType: MediaType.image,
+        fileSizeBytes: bytes.length,
+      );
+    }
+
+    final compressed = await _compressImage(File(xFile.path));
+    if (compressed != null) return compressed;
+
+    // Fallback sans compression si le plugin natif échoue
+    final bytes = await xFile.readAsBytes();
+    return ProcessedMedia(
+      file: File(xFile.path),
+      bytes: bytes,
+      mediaType: MediaType.image,
+      fileSizeBytes: bytes.length,
+    );
+  }
+
+  // ── Traitement de vidéo (Web & Mobile avec fallback sûr) ────
+  Future<ProcessedMedia?> _processVideoXFile(XFile xFile) async {
+    if (kIsWeb) {
+      final bytes = await xFile.readAsBytes();
+      const maxWebBytes = 50 * 1024 * 1024; // 50 Mo max
+      if (bytes.length > maxWebBytes) {
+        throw Exception('La vidéo dépasse la taille maximale autorisée (50 Mo).');
+      }
+      return ProcessedMedia(
+        file: File(xFile.path),
+        bytes: bytes,
+        webPath: xFile.path,
+        mediaType: MediaType.video,
+        fileSizeBytes: bytes.length,
+      );
+    }
+
+    try {
+      return await _compressVideo(File(xFile.path));
+    } catch (e) {
+      if (e.toString().contains('durée maximale')) rethrow;
+      // Fallback si VideoCompress échoue sur un appareil spécifique
+      final bytes = await xFile.readAsBytes();
+      return ProcessedMedia(
+        file: File(xFile.path),
+        bytes: bytes,
+        mediaType: MediaType.video,
+        fileSizeBytes: bytes.length,
+      );
+    }
+  }
+
+  // ── Compression d'image (Mobile) ────────────────────────────
   Future<ProcessedMedia?> _compressImage(File file) async {
     try {
       final tempDir = await getTemporaryDirectory();
@@ -104,7 +169,7 @@ class MediaService {
         minWidth: AppConfig.maxImageResolution,
         minHeight: AppConfig.maxImageResolution,
         quality: AppConfig.imageCompressionQuality,
-        keepExif: false, // Supprime les métadonnées GPS privées
+        keepExif: false,
       );
 
       if (compressedXFile == null) return null;
@@ -121,40 +186,39 @@ class MediaService {
 
       final compressedFile = File(compressedXFile.path);
       final thumbFile = thumbXFile != null ? File(thumbXFile.path) : null;
-      final size = await compressedFile.length();
+      final bytes = await compressedFile.readAsBytes();
+      final thumbBytes = thumbFile != null ? await thumbFile.readAsBytes() : null;
 
       return ProcessedMedia(
         file: compressedFile,
         thumbnailFile: thumbFile,
+        bytes: bytes,
+        thumbnailBytes: thumbBytes,
         mediaType: MediaType.image,
-        fileSizeBytes: size,
+        fileSizeBytes: bytes.length,
       );
     } catch (_) {
       return null;
     }
   }
 
-  // ── Compression de vidéo ────────────────────────────────────
+  // ── Compression de vidéo (Mobile) ───────────────────────────
   Future<ProcessedMedia?> _compressVideo(File file) async {
     try {
-      // 1. Récupération des informations sur la vidéo
       final mediaInfo = await VideoCompress.getMediaInfo(file.path);
       final duration = (mediaInfo.duration ?? 0) ~/ 1000;
 
-      // Vérification de la limite de 60 secondes
       if (duration > AppConfig.maxVideoDurationSeconds + 2) {
         throw Exception(
           'La vidéo dépasse la durée maximale autorisée (${AppConfig.maxVideoDurationSeconds} secondes).',
         );
       }
 
-      // 2. Génération de la miniature
       final thumbFile = await VideoCompress.getFileThumbnail(
         file.path,
         quality: 80,
       );
 
-      // 3. Compression de la vidéo en 720p / H.264
       final info = await VideoCompress.compressVideo(
         file.path,
         quality: VideoQuality.MediumQuality,
@@ -163,13 +227,16 @@ class MediaService {
       );
 
       final finalFile = info?.file ?? file;
-      final size = await finalFile.length();
+      final bytes = await finalFile.readAsBytes();
+      final thumbBytes = await thumbFile.readAsBytes();
 
       return ProcessedMedia(
         file: finalFile,
         thumbnailFile: thumbFile,
+        bytes: bytes,
+        thumbnailBytes: thumbBytes,
         mediaType: MediaType.video,
-        fileSizeBytes: size,
+        fileSizeBytes: bytes.length,
         width: info?.width,
         height: info?.height,
         durationSeconds: duration,
@@ -181,6 +248,7 @@ class MediaService {
 
   // Nettoyage du cache vidéo temporaire
   Future<void> clearCache() async {
+    if (kIsWeb) return;
     try {
       await VideoCompress.deleteAllCache();
     } catch (_) {}

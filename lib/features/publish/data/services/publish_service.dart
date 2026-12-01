@@ -88,10 +88,11 @@ class PublishService {
       final ext = media.isVideo ? 'mp4' : 'jpg';
       final storagePath = '${user.id}/$postId/$mediaId.$ext';
 
-      // Upload du fichier principal
-      await _client.storage.from('posts').upload(
+      // Upload du fichier principal (uploadBinary fonctionne sur Web & Mobile)
+      final fileBytes = media.bytes ?? await media.file.readAsBytes();
+      await _client.storage.from('posts').uploadBinary(
             storagePath,
-            media.file,
+            fileBytes,
             fileOptions: FileOptions(
               contentType: media.isVideo ? 'video/mp4' : 'image/jpeg',
               upsert: true,
@@ -102,11 +103,13 @@ class PublishService {
 
       // Upload de la miniature si disponible
       String? thumbUrl;
-      if (media.thumbnailFile != null) {
+      final thumbBytes = media.thumbnailBytes ??
+          (media.thumbnailFile != null ? await media.thumbnailFile!.readAsBytes() : null);
+      if (thumbBytes != null) {
         final thumbPath = '${user.id}/$postId/${mediaId}_thumb.jpg';
-        await _client.storage.from('posts').upload(
+        await _client.storage.from('posts').uploadBinary(
               thumbPath,
-              media.thumbnailFile!,
+              thumbBytes,
               fileOptions: const FileOptions(
                 contentType: 'image/jpeg',
                 upsert: true,

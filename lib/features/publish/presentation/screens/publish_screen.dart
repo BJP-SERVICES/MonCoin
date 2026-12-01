@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -609,6 +610,17 @@ class _MediaPreviewCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ImageProvider? previewImage;
+    if (media.thumbnailBytes != null) {
+      previewImage = MemoryImage(media.thumbnailBytes!);
+    } else if (media.isImage && media.bytes != null) {
+      previewImage = MemoryImage(media.bytes!);
+    } else if (!kIsWeb) {
+      previewImage = FileImage(media.thumbnailFile ?? media.file);
+    } else {
+      previewImage = null;
+    }
+
     return GestureDetector(
       onTap: onTap,
       child: Stack(
@@ -618,12 +630,14 @@ class _MediaPreviewCard extends StatelessWidget {
             height: 150,
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(16),
-              color: Colors.black26,
+              color: Colors.black87,
               border: Border.all(color: AppColors.primary.withValues(alpha: 0.3), width: 1.2),
-              image: DecorationImage(
-                image: FileImage(media.thumbnailFile ?? media.file),
-                fit: BoxFit.cover,
-              ),
+              image: previewImage != null
+                  ? DecorationImage(
+                      image: previewImage,
+                      fit: BoxFit.cover,
+                    )
+                  : null,
             ),
           ),
 
@@ -751,15 +765,20 @@ class _VideoPreviewModalState extends State<_VideoPreviewModal> {
   @override
   void initState() {
     super.initState();
-    _controller = VideoPlayerController.file(widget.media.file)
-      ..initialize().then((_) {
-        if (mounted) {
-          setState(() => _initialized = true);
-          _controller.setLooping(true);
-          _controller.play();
-          _controller.addListener(_update);
-        }
-      });
+    if (kIsWeb) {
+      final url = widget.media.webPath ?? widget.media.file.path;
+      _controller = VideoPlayerController.networkUrl(Uri.parse(url));
+    } else {
+      _controller = VideoPlayerController.file(widget.media.file);
+    }
+    _controller.initialize().then((_) {
+      if (mounted) {
+        setState(() => _initialized = true);
+        _controller.setLooping(true);
+        _controller.play();
+        _controller.addListener(_update);
+      }
+    });
   }
 
   void _update() {
@@ -973,10 +992,15 @@ class _PhotoPreviewModal extends StatelessWidget {
               child: InteractiveViewer(
                 minScale: 0.8,
                 maxScale: 4.0,
-                child: Image.file(
-                  media.file,
-                  fit: BoxFit.contain,
-                ),
+                child: media.bytes != null
+                    ? Image.memory(
+                        media.bytes!,
+                        fit: BoxFit.contain,
+                      )
+                    : Image.file(
+                        media.file,
+                        fit: BoxFit.contain,
+                      ),
               ),
             ),
             // Barre supérieure

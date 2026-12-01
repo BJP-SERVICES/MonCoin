@@ -82,6 +82,13 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
     if (_hasNavigated || !mounted) return;
     _hasNavigated = true;
 
+    final oauthError = Uri.base.queryParameters['error_description'] ??
+        (Uri.base.fragment.contains('error_description=')
+            ? Uri.decodeComponent(
+                Uri.base.fragment.split('error_description=').last.split('&').first,
+              )
+            : null);
+
     switch (status) {
       case MobiAuthStatus.authenticated:
         context.go(RouteNames.home);
@@ -92,6 +99,18 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
       case MobiAuthStatus.visitor:
       case MobiAuthStatus.loading:
         context.go(RouteNames.home);
+        if (oauthError != null && oauthError.isNotEmpty) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            final messenger = ScaffoldMessenger.maybeOf(context);
+            messenger?.showSnackBar(
+              SnackBar(
+                content: Text('Erreur de connexion Google : $oauthError'),
+                backgroundColor: AppColors.error,
+                duration: const Duration(seconds: 6),
+              ),
+            );
+          });
+        }
     }
   }
 
