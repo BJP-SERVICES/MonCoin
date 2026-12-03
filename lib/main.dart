@@ -31,14 +31,18 @@ void main() async {
   // Les valeurs sont injectées à la compilation via --dart-define.
   // Voir README.md pour la configuration.
   if (AppConfig.supabaseUrl.isNotEmpty && AppConfig.supabaseAnonKey.isNotEmpty) {
-    await Supabase.initialize(
-      url:            AppConfig.supabaseUrl,
-      publishableKey: AppConfig.supabaseAnonKey,
-      authOptions: const FlutterAuthClientOptions(
-        authFlowType: AuthFlowType.implicit,
-      ),
-      debug:          false,
-    );
+    try {
+      await Supabase.initialize(
+        url:            AppConfig.supabaseUrl,
+        publishableKey: AppConfig.supabaseAnonKey,
+        authOptions: const FlutterAuthClientOptions(
+          authFlowType: AuthFlowType.implicit,
+        ),
+        debug:          false,
+      ).timeout(const Duration(seconds: 6));
+    } catch (_) {
+      // Ne jamais bloquer le démarrage UI si Supabase met trop de temps
+    }
   }
   // Si les variables ne sont pas renseignées, l'app démarre en mode
   // dégradé (visiteur uniquement, pas de connexion Supabase).

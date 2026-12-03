@@ -57,7 +57,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           Uri.base.queryParameters.containsKey('code') ||
           Uri.base.fragment.contains('access_token');
 
-      if (location == '/' || (isOAuthCallback && location != RouteNames.splash)) {
+      if (location.isEmpty ||
+          location == '/' ||
+          (isOAuthCallback && location != RouteNames.splash)) {
         return RouteNames.splash;
       }
 
@@ -197,7 +199,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     errorBuilder: (context, state) {
       final errUri = state.uri.toString();
       final baseUri = Uri.base.toString();
-      if (errUri.contains('access_token') ||
+      if (errUri.isEmpty ||
+          errUri == '/' ||
+          errUri.contains('access_token') ||
           errUri.contains('refresh_token') ||
           errUri.contains('code=') ||
           errUri.contains('error_description') ||
