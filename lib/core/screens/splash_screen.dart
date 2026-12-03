@@ -27,44 +27,46 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
   late Animation<Offset> _textSlide;
 
   bool _hasNavigated = false;
+  bool _minAnimationDone = false;
 
   @override
   void initState() {
     super.initState();
 
     _logoCtrl = AnimationController(
-        duration: const Duration(milliseconds: 800), vsync: this);
+        duration: const Duration(milliseconds: 700), vsync: this);
     _textCtrl = AnimationController(
-        duration: const Duration(milliseconds: 600), vsync: this);
+        duration: const Duration(milliseconds: 500), vsync: this);
 
-    _scale = Tween<double>(begin: 0.5, end: 1.0).animate(
-        CurvedAnimation(parent: _logoCtrl, curve: Curves.elasticOut));
+    _scale = Tween<double>(begin: 0.65, end: 1.0).animate(
+        CurvedAnimation(parent: _logoCtrl, curve: Curves.easeOutBack));
     _logoOpacity = Tween<double>(begin: 0.0, end: 1.0).animate(
-        CurvedAnimation(parent: _logoCtrl, curve: const Interval(0.0, 0.5)));
+        CurvedAnimation(parent: _logoCtrl, curve: const Interval(0.0, 0.6)));
     _textOpacity = Tween<double>(begin: 0.0, end: 1.0).animate(
         CurvedAnimation(parent: _textCtrl, curve: Curves.easeIn));
     _textSlide = Tween<Offset>(
-            begin: const Offset(0, 0.3), end: Offset.zero)
+            begin: const Offset(0, 0.25), end: Offset.zero)
         .animate(CurvedAnimation(parent: _textCtrl, curve: Curves.easeOut));
 
     _startAnimation();
   }
 
   Future<void> _startAnimation() async {
-    await Future.delayed(const Duration(milliseconds: 200));
+    await Future.delayed(const Duration(milliseconds: 150));
     if (!mounted) return;
     _logoCtrl.forward();
-    await Future.delayed(const Duration(milliseconds: 500));
+    await Future.delayed(const Duration(milliseconds: 450));
     if (!mounted) return;
     _textCtrl.forward();
-    // Attendre que l'authProvider ait résolu la session
-    await Future.delayed(const Duration(milliseconds: 1500));
+
+    // Animation de ~2.5s puis redirection automatique
+    await Future.delayed(const Duration(milliseconds: 1800));
     if (!mounted) return;
+    _minAnimationDone = true;
     _navigate();
 
-    // Sécurité absolue : si après 1.5s supplémentaire (3.7s au total) l'écran n'a toujours pas quitté
-    // le splash (ex : latence réseau Supabase ou absence de connexion), forcer l'entrée en mode visiteur.
-    await Future.delayed(const Duration(milliseconds: 1500));
+    // Sécurité stricte 3.0s max : entrée directe en mode visiteur si encore sur le splash
+    await Future.delayed(const Duration(milliseconds: 600));
     if (!mounted) return;
     if (!_hasNavigated) {
       _doNavigate(MobiAuthStatus.visitor);
@@ -127,8 +129,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
     // Réagir aux changements d'état d'auth (si l'animation finit avant que
     // la session soit résolue, le listener navigue dès que c'est prêt)
     ref.listen(authStatusProvider, (_, status) {
-      if (status != MobiAuthStatus.loading && !_hasNavigated) {
-        // S'assurer que l'animation minimale est passée (1.5s)
+      if (_minAnimationDone && status != MobiAuthStatus.loading && !_hasNavigated) {
         _doNavigate(status);
       }
     });
