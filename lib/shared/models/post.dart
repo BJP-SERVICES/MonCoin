@@ -29,6 +29,7 @@ class Post {
   // État de l'utilisateur connecté sur ce post
   final bool isLiked;
   final bool isFavorited;
+  final bool allowDownload;
 
   const Post({
     required this.id,
@@ -52,6 +53,7 @@ class Post {
     this.media = const [],
     this.isLiked = false,
     this.isFavorited = false,
+    this.allowDownload = true,
   });
 
   factory Post.fromJson(Map<String, dynamic> json) {
@@ -83,8 +85,9 @@ class Post {
               .map((m) => PostMedia.fromJson(Map<String, dynamic>.from(m as Map)))
               .toList()
           : const [],
-      isLiked:     json['is_liked'] as bool? ?? false,
-      isFavorited: json['is_favorited'] as bool? ?? false,
+      isLiked:       json['is_liked'] as bool? ?? false,
+      isFavorited:   json['is_favorited'] as bool? ?? false,
+      allowDownload: json['allow_download'] as bool? ?? true,
     );
   }
 
@@ -109,6 +112,7 @@ class Post {
       'updated_at':     updatedAt.toIso8601String(),
       'is_liked':       isLiked,
       'is_favorited':   isFavorited,
+      'allow_download': allowDownload,
       if (author != null)   'profiles':   author!.toJson(),
       if (category != null) 'categories': category!.toJson(),
       'post_media': media.map((m) => m.toJson()).toList(),
@@ -147,6 +151,7 @@ class Post {
     AppCategory? category,
     bool? isLiked,
     bool? isFavorited,
+    bool? allowDownload,
   }) {
     return Post(
       id:            id,
@@ -170,6 +175,7 @@ class Post {
       media:         media ?? this.media,
       isLiked:       isLiked ?? this.isLiked,
       isFavorited:   isFavorited ?? this.isFavorited,
+      allowDownload: allowDownload ?? this.allowDownload,
     );
   }
 

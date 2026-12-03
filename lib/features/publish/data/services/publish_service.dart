@@ -23,6 +23,7 @@ class PublishService {
     double? latitude,
     double? longitude,
     required List<ProcessedMedia> mediaList,
+    bool allowDownload = true,
     void Function(double progress)? onProgress,
     bool Function()? isCancelled,
   }) async {
@@ -149,13 +150,22 @@ class PublishService {
       'description':  description?.trim().isNotEmpty == true ? description!.trim() : null,
       'city':         city.trim(),
       'category_id':  categoryId,
-      'latitude':     latitude,
-      'longitude':    longitude,
-      'is_published': true,
+      'latitude':       latitude,
+      'longitude':      longitude,
+      'is_published':   true,
+      'allow_download': allowDownload,
     };
 
-    final postResponse =
-        await _client.from('posts').insert(postInsertData).select().single();
+    dynamic postResponse;
+    try {
+      postResponse =
+          await _client.from('posts').insert(postInsertData).select().single();
+    } catch (_) {
+      // Fallback si la colonne allow_download n'est pas encore ajoutée en base
+      postInsertData.remove('allow_download');
+      postResponse =
+          await _client.from('posts').insert(postInsertData).select().single();
+    }
 
     onProgress?.call(0.90);
 

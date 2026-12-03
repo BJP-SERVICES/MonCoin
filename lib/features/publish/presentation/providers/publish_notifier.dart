@@ -210,6 +210,7 @@ class PublishNotifier extends StateNotifier<PublishState> {
     String? description,
     required String city,
     int? categoryId,
+    bool allowDownload = true,
   }) async {
     if (state.mediaList.isEmpty) {
       state = state.copyWith(error: 'Ajoutez au moins une photo ou une vidéo.');
@@ -227,9 +228,10 @@ class PublishNotifier extends StateNotifier<PublishState> {
         city:        city,
         categoryId:  categoryId,
         latitude:    state.attachLocation ? state.location?.latitude : null,
-        longitude:   state.attachLocation ? state.location?.longitude : null,
-        mediaList:   state.mediaList,
-        onProgress:  (prog) {
+        longitude:     state.attachLocation ? state.location?.longitude : null,
+        mediaList:     state.mediaList,
+        allowDownload: allowDownload,
+        onProgress:    (prog) {
           if (!_cancelled) {
             state = state.copyWith(uploadProgress: prog);
           }

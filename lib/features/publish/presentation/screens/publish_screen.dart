@@ -32,6 +32,7 @@ class _PublishScreenState extends ConsumerState<PublishScreen> {
   final _descCtrl = TextEditingController();
   String _city = 'Douala';
   int? _categoryId;
+  bool _allowDownload = true;
 
   @override
   void dispose() {
@@ -70,8 +71,9 @@ class _PublishScreenState extends ConsumerState<PublishScreen> {
                     placeName:   _placeCtrl.text,
                     title:       _titleCtrl.text,
                     description: _descCtrl.text,
-                    city:        _city,
-                    categoryId:  _categoryId,
+                    city:          _city,
+                    categoryId:    _categoryId,
+                    allowDownload: _allowDownload,
                   );
 
               if (post != null && mounted) {
@@ -443,6 +445,30 @@ class _PublishScreenState extends ConsumerState<PublishScreen> {
                         trailing: const Icon(Icons.map_outlined, size: 18, color: AppColors.primary),
                         onTap: state.isUploading ? null : () => _openMapLocationPicker(context),
                       ),
+                      if (state.mediaList.any((m) => m.isVideo)) ...[
+                        const Divider(height: 1),
+                        SwitchListTile(
+                          title: const Text(
+                            'Autoriser l\'enregistrement de la vidéo',
+                            style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                          ),
+                          subtitle: Text(
+                            _allowDownload
+                                ? 'Les utilisateurs pourront enregistrer cette vidéo'
+                                : 'Enregistrement désactivé par vous',
+                            style: const TextStyle(fontSize: 11),
+                          ),
+                          secondary: Icon(
+                            _allowDownload ? Icons.download_done_rounded : Icons.lock_outline_rounded,
+                            color: _allowDownload ? AppColors.primary : AppColors.neutral500,
+                          ),
+                          value: _allowDownload,
+                          activeThumbColor: AppColors.primary,
+                          onChanged: state.isUploading
+                              ? null
+                              : (val) => setState(() => _allowDownload = val),
+                        ),
+                      ],
                     ],
                   ),
                 ),

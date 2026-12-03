@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:timeago/timeago.dart' as timeago;
+import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
 import 'package:visibility_detector/visibility_detector.dart';
 import '../../../../core/constants/app_colors.dart';
@@ -265,69 +266,213 @@ class _PostCardState extends ConsumerState<PostCard> {
 
           // ── 2. CARROUSEL DES MÉDIAS ────────────────────────────
           if (post.media.isNotEmpty) ...[
-            Stack(
-              alignment: Alignment.bottomCenter,
-              children: [
-                SizedBox(
-                  height: (post.media.isNotEmpty && post.media.first.isVideo) ? 450 : 340,
-                  child: PageView.builder(
-                    itemCount: post.media.length,
-                    onPageChanged: (idx) => setState(() => _currentMediaIndex = idx),
-                    itemBuilder: (ctx, idx) {
-                      final media = post.media[idx];
-                      if (media.isVideo) {
-                        return _VideoPlayerWidget(
-                          url: media.url,
-                          onDoubleTapLike: () {
-                            if (!isAuth) {
-                              MemberActionSheet.show(context, featureTitle: 'Aimer une vidéo');
-                              return;
-                            }
-                            ref.read(feedProvider.notifier).doubleTapLike(post.id);
-                          },
-                        );
-                      }
-                      return _PhotoCarouselItem(
-                        imageUrl: media.url,
-                        onTap: () => _openFullScreenGallery(context, post.media, idx),
-                        onDoubleTapLike: () {
-                          if (!isAuth) {
-                            MemberActionSheet.show(context, featureTitle: 'Aimer une photo');
-                            return;
+            Builder(
+              builder: (context) {
+                final isVideoPost = post.media.first.isVideo;
+                return Stack(
+                  alignment: Alignment.bottomCenter,
+                  children: [
+                    SizedBox(
+                      height: isVideoPost ? 520 : 340,
+                      child: PageView.builder(
+                        itemCount: post.media.length,
+                        onPageChanged: (idx) => setState(() => _currentMediaIndex = idx),
+                        itemBuilder: (ctx, idx) {
+                          final media = post.media[idx];
+                          if (media.isVideo) {
+                            return _VideoPlayerWidget(
+                              url: media.url,
+                              onDoubleTapLike: () {
+                                if (!isAuth) {
+                                  MemberActionSheet.show(context, featureTitle: 'Aimer une vidéo');
+                                  return;
+                                }
+                                ref.read(feedProvider.notifier).doubleTapLike(post.id);
+                              },
+                            );
                           }
-                          ref.read(feedProvider.notifier).doubleTapLike(post.id);
+                          return _PhotoCarouselItem(
+                            imageUrl: media.url,
+                            onTap: () => _openFullScreenGallery(context, post.media, idx),
+                            onDoubleTapLike: () {
+                              if (!isAuth) {
+                                MemberActionSheet.show(context, featureTitle: 'Aimer une photo');
+                                return;
+                              }
+                              ref.read(feedProvider.notifier).doubleTapLike(post.id);
+                            },
+                          );
                         },
-                      );
-                    },
-                  ),
-                ),
-                // Indicateur de points si multiples médias
-                if (post.media.length > 1)
-                  Positioned(
-                    bottom: 10,
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: List.generate(
-                        post.media.length,
-                        (i) => Container(
-                          width: _currentMediaIndex == i ? 8 : 6,
-                          height: _currentMediaIndex == i ? 8 : 6,
-                          margin: const EdgeInsets.symmetric(horizontal: 3),
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: _currentMediaIndex == i
-                                ? Colors.white
-                                : Colors.white.withValues(alpha: 0.5),
+                      ),
+                    ),
+
+                    // Dégradé bas lisible + Titre/Description pour les vidéos (style TikTok)
+                    if (isVideoPost)
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: 46,
+                        child: IgnorePointer(
+                          child: Container(
+                            padding: const EdgeInsets.fromLTRB(14, 36, 76, 12),
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.bottomCenter,
+                                end: Alignment.topCenter,
+                                colors: [
+                                  Colors.black.withValues(alpha: 0.72),
+                                  Colors.transparent,
+                                ],
+                              ),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  post.title,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 15,
+                                    shadows: [Shadow(color: Colors.black54, blurRadius: 4)],
+                                  ),
+                                ),
+                                if (post.description != null && post.description!.isNotEmpty) ...[
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    post.description!,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: Colors.white70,
+                                      fontSize: 12.5,
+                                      shadows: [Shadow(color: Colors.black54, blurRadius: 4)],
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  ),
-              ],
+
+                    // Barre d'actions VERTICALE à droite (style TikTok) pour les vidéos
+                    if (isVideoPost)
+                      Positioned(
+                        right: 10,
+                        bottom: 64,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            // J'aime
+                            _VerticalVideoActionButton(
+                              icon: post.isLiked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                              color: post.isLiked ? AppColors.like : Colors.white,
+                              label: post.likesCount.toString(),
+                              onTap: () {
+                                if (!isAuth) {
+                                  MemberActionSheet.show(context, featureTitle: 'Aimer une vidéo');
+                                  return;
+                                }
+                                ref.read(feedProvider.notifier).toggleLike(post.id);
+                              },
+                            ),
+                            const SizedBox(height: 16),
+
+                            // Commentaires
+                            _VerticalVideoActionButton(
+                              icon: Icons.chat_bubble_rounded,
+                              color: Colors.white,
+                              label: post.commentsCount.toString(),
+                              onTap: () {
+                                CommentsSheet.show(context, postId: post.id, placeName: post.placeName);
+                              },
+                            ),
+                            const SizedBox(height: 16),
+
+                            // S'enregistrer (uniquement si l'auteur a autorisé l'enregistrement)
+                            if (post.allowDownload) ...[
+                              _VerticalVideoActionButton(
+                                icon: post.isFavorited ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
+                                color: post.isFavorited ? AppColors.accent : Colors.white,
+                                label: 'Enregistrer',
+                                onTap: () async {
+                                  if (!isAuth) {
+                                    MemberActionSheet.show(context, featureTitle: 'Enregistrer une vidéo');
+                                    return;
+                                  }
+                                  ref.read(feedProvider.notifier).toggleFavorite(post.id);
+                                  final videoUrl = post.media.first.url;
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          post.isFavorited
+                                              ? 'Retiré des favoris'
+                                              : 'Vidéo enregistrée dans vos favoris !',
+                                        ),
+                                        action: !post.isFavorited
+                                            ? SnackBarAction(
+                                                label: 'Télécharger',
+                                                textColor: AppColors.accent,
+                                                onPressed: () {
+                                                  launchUrl(
+                                                    Uri.parse(videoUrl),
+                                                    mode: LaunchMode.externalApplication,
+                                                  );
+                                                },
+                                              )
+                                            : null,
+                                      ),
+                                    );
+                                  }
+                                },
+                              ),
+                              const SizedBox(height: 16),
+                            ],
+
+                            // Partager
+                            _VerticalVideoActionButton(
+                              icon: Icons.share_rounded,
+                              color: Colors.white,
+                              label: 'Partager',
+                              onTap: () => InteractionService.instance.sharePost(post),
+                            ),
+                          ],
+                        ),
+                      ),
+
+                    // Indicateur de points si multiples médias
+                    if (post.media.length > 1)
+                      Positioned(
+                        bottom: 10,
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: List.generate(
+                            post.media.length,
+                            (i) => Container(
+                              width: _currentMediaIndex == i ? 8 : 6,
+                              height: _currentMediaIndex == i ? 8 : 6,
+                              margin: const EdgeInsets.symmetric(horizontal: 3),
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: _currentMediaIndex == i
+                                    ? Colors.white
+                                    : Colors.white.withValues(alpha: 0.5),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                );
+              },
             ),
           ],
 
-          // ── 3. BARRE D'ACTIONS SOCIALES ────────────────────────
+          // ── 3. BARRE D'ACTIONS SOCIALES (pour les photos) ──────
+          if (post.media.isEmpty || !post.media.first.isVideo) ...[
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
             child: Row(
@@ -438,6 +583,7 @@ class _PostCardState extends ConsumerState<PostCard> {
               ],
             ),
           ),
+          ],
         ],
       ),
     );
@@ -1135,13 +1281,18 @@ class _VideoPlayerWidgetState extends State<_VideoPlayerWidget> with SingleTicke
             alignment: Alignment.center,
             fit: StackFit.expand,
             children: [
-              // 1. Vidéo au format vertical immersif
+              // 1. Vidéo plein écran sans bandes noires (style TikTok BoxFit.cover)
               // IgnorePointer est crucial sur le Web pour que le clic atteigne GestureDetector
-              Center(
-                child: AspectRatio(
-                  aspectRatio: _controller.value.aspectRatio,
-                  child: IgnorePointer(
-                    child: VideoPlayer(_controller),
+              SizedBox.expand(
+                child: FittedBox(
+                  fit: BoxFit.cover,
+                  clipBehavior: Clip.hardEdge,
+                  child: SizedBox(
+                    width: _controller.value.size.width > 0 ? _controller.value.size.width : 360,
+                    height: _controller.value.size.height > 0 ? _controller.value.size.height : 640,
+                    child: IgnorePointer(
+                      child: VideoPlayer(_controller),
+                    ),
                   ),
                 ),
               ),
@@ -1640,6 +1791,56 @@ class _FullScreenGalleryState extends State<_FullScreenGallery> {
                     ),
                 ],
               ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Bouton d'action vertical (style TikTok) superposé à droite sur les vidéos
+class _VerticalVideoActionButton extends StatelessWidget {
+  final IconData icon;
+  final Color color;
+  final String label;
+  final VoidCallback onTap;
+
+  const _VerticalVideoActionButton({
+    required this.icon,
+    required this.color,
+    required this.label,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: 0.42),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              icon,
+              color: color,
+              size: 26,
+              shadows: const [Shadow(color: Colors.black54, blurRadius: 6)],
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            label,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+              shadows: [Shadow(color: Colors.black87, blurRadius: 6)],
             ),
           ),
         ],
