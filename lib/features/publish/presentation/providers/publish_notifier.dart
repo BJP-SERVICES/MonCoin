@@ -171,6 +171,28 @@ class PublishNotifier extends StateNotifier<PublishState> {
     );
   }
 
+  // ── Position choisie manuellement sur la carte (si pas sur place) ──
+  Future<void> setManualLocation(
+    double latitude,
+    double longitude, {
+    String? fallbackCity,
+  }) async {
+    String? detectedCity = fallbackCity;
+    try {
+      detectedCity = await _locationService.detectCityFromCoordinates(latitude, longitude);
+    } catch (_) {}
+
+    state = state.copyWith(
+      attachLocation: true,
+      location: MobiLocation(
+        latitude: latitude,
+        longitude: longitude,
+        city: detectedCity,
+      ),
+      error: null,
+    );
+  }
+
   // ── Annulation de l'upload ──────────────────────────────────
   void cancelUpload() {
     _cancelled = true;

@@ -1,17 +1,17 @@
-/// Toutes les chaînes de caractères de MOBI en français
+/// Toutes les chaînes de caractères de MonCoin en français
 class AppStrings {
   AppStrings._();
 
   // === APP ===
-  static const String appName    = 'MOBI';
-  static const String appFullName = 'MOBI – Move In Living';
+  static const String appName    = 'MonCoin';
+  static const String appFullName = 'MonCoin – Découverte & Vie au Cameroun';
   static const String appTagline  = 'Découvrez le Cameroun autrement';
 
   // === NAVIGATION ===
   static const String navHome    = 'Accueil';
   static const String navExplore = 'Explorer';
   static const String navPublish = 'Publier';
-  static const String navTop     = 'TOP MOBI';
+  static const String navTop     = 'TOP MonCoin';
   static const String navProfile = 'Profil';
 
   // === AUTH ===
@@ -35,10 +35,10 @@ class AppStrings {
   static const String verificationSent = 'Un e-mail de vérification a été envoyé à votre adresse.';
 
   // === MODE VISITEUR ===
-  static const String visitorTitle    = 'Rejoignez MOBI !';
+  static const String visitorTitle    = 'Rejoignez MonCoin !';
   static const String visitorSubtitle =
       'Créez un compte gratuit pour publier, commenter, aimer et bien plus encore.';
-  static const String joinMobi           = 'Rejoindre MOBI';
+  static const String joinMobi           = 'Rejoindre MonCoin';
   static const String memberActionTitle  = 'Action réservée aux membres';
   static const String memberActionSubtitle =
       'Connectez-vous ou créez un compte pour accéder à cette fonctionnalité.';
@@ -53,7 +53,7 @@ class AppStrings {
   // === SECTIONS ===
   static const String explore  = 'Explorer';
   static const String newPost  = 'Nouvelle publication';
-  static const String topMobi  = 'TOP MOBI';
+  static const String topMobi  = 'TOP MonCoin';
   static const String profile  = 'Profil';
 
   // === ACTIONS ===

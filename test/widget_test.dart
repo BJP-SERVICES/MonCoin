@@ -74,8 +74,8 @@ void main() {
   });
 
   group('AppStrings', () {
-    test('le nom de l\'application est MOBI', () {
-      expect(AppStrings.appName, 'MOBI');
+    test('le nom de l\'application est MonCoin', () {
+      expect(AppStrings.appName, 'MonCoin');
     });
 
     test('la devise est en FCFA', () {
@@ -105,8 +105,9 @@ void main() {
       expect(find.text(SettingsScreen.supportEmail), findsOneWidget);
       expect(find.text(SettingsScreen.supportPhoneDisplay), findsWidgets);
 
-      // À propos de MOBI
-      expect(find.text('MOBI – Move In Living'), findsOneWidget);
+      // À propos de MonCoin & crédits Made in Cameroun
+      expect(find.text('MonCoin'), findsOneWidget);
+      expect(find.textContaining('BIYOGMAM JAMES PHILIPPE'), findsOneWidget);
     });
   });
 }

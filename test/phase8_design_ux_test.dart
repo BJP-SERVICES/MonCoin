@@ -79,8 +79,8 @@ void main() {
       );
 
       expect(find.byType(MobiLogo), findsOneWidget);
-      expect(find.text('MOBI'), findsOneWidget);
-      expect(find.text('MOVE IN LIVING • CAMEROUN'), findsOneWidget);
+      expect(find.text('MonCoin'), findsOneWidget);
+      expect(find.text('MADE IN CAMEROUN 🇨🇲'), findsOneWidget);
     });
 
     testWidgets('MobiAppBar.withLogo intègre MobiLogo horizontal', (tester) async {
@@ -93,7 +93,7 @@ void main() {
       );
 
       expect(find.byType(MobiLogo), findsOneWidget);
-      expect(find.text('MOBI'), findsOneWidget);
+      expect(find.text('MonCoin'), findsOneWidget);
     });
 
     testWidgets('MobiLogo.splash s\'affiche avec ses proportions d\'accueil', (tester) async {

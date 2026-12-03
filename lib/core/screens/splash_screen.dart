@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lottie/lottie.dart';
 import '../constants/app_colors.dart';
 import '../constants/app_strings.dart';
 import '../router/route_names.dart';
@@ -134,60 +135,123 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
 
     return Scaffold(
       body: Container(
-        decoration: const BoxDecoration(gradient: AppColors.splashGradient),
-        child: Center(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              Color(0xFF1A1A2E),
+              Color(0xFF141422),
+              Color(0xFF0F0F1A),
+            ],
+          ),
+        ),
+        child: SafeArea(
+          child: Stack(
             children: [
-              AnimatedBuilder(
-                animation: _logoCtrl,
-                builder: (_, child) => Opacity(
-                  opacity: _logoOpacity.value,
-                  child: Transform.scale(scale: _scale.value, child: child),
+              // Lueur douce orange en arrière-plan
+              Center(
+                child: Container(
+                  width: 260,
+                  height: 260,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: RadialGradient(
+                      colors: [
+                        AppColors.primary.withValues(alpha: 0.22),
+                        AppColors.accent.withValues(alpha: 0.06),
+                        Colors.transparent,
+                      ],
+                    ),
+                  ),
                 ),
-                child: const Column(
+              ),
+              Center(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    MobiLogo.splash(size: 104),
-                    SizedBox(height: 20),
-                    Text(
-                      'MOBI',
-                      style: TextStyle(
-                        fontFamily: 'Poppins',
-                        fontSize: 38,
-                        fontWeight: FontWeight.w900,
-                        color: Colors.white,
-                        letterSpacing: 6,
+                    AnimatedBuilder(
+                      animation: _logoCtrl,
+                      builder: (_, child) => Opacity(
+                        opacity: _logoOpacity.value,
+                        child: Transform.scale(scale: _scale.value, child: child),
+                      ),
+                      child: Column(
+                        children: [
+                          SizedBox(
+                            width: 210,
+                            height: 210,
+                            child: Stack(
+                              alignment: Alignment.center,
+                              children: [
+                                Lottie.asset(
+                                  'assets/animations/moncoin_splash.json',
+                                  width: 210,
+                                  height: 210,
+                                  fit: BoxFit.contain,
+                                ),
+                                const MobiLogo.splash(size: 104),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          const Text(
+                            'MonCoin',
+                            style: TextStyle(
+                              fontFamily: 'Poppins',
+                              fontSize: 38,
+                              fontWeight: FontWeight.w900,
+                              color: Colors.white,
+                              letterSpacing: 2.5,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    AnimatedBuilder(
+                      animation: _textCtrl,
+                      builder: (_, child) => FadeTransition(
+                        opacity: _textOpacity,
+                        child: SlideTransition(position: _textSlide, child: child),
+                      ),
+                      child: const Text(
+                        AppStrings.appTagline,
+                        style: TextStyle(
+                          fontFamily: 'Poppins',
+                          fontSize: 14,
+                          fontWeight: FontWeight.w400,
+                          color: Colors.white70,
+                          letterSpacing: 1.0,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 44),
+                    // Indicateur de chargement discret
+                    const SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.2,
+                        color: AppColors.primary,
                       ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 24),
-              AnimatedBuilder(
-                animation: _textCtrl,
-                builder: (_, child) => FadeTransition(
-                  opacity: _textOpacity,
-                  child: SlideTransition(position: _textSlide, child: child),
-                ),
-                child: const Text(
-                  AppStrings.appTagline,
+              Positioned(
+                bottom: 18,
+                left: 16,
+                right: 16,
+                child: Text(
+                  'Made in Cameroun 🇨🇲 • BIYOGMAM JAMES PHILIPPE',
+                  textAlign: TextAlign.center,
                   style: TextStyle(
                     fontFamily: 'Poppins',
-                    fontSize: 14,
-                    fontWeight: FontWeight.w300,
-                    color: Colors.white70,
-                    letterSpacing: 1.5,
+                    fontSize: 11,
+                    color: Colors.white.withValues(alpha: 0.5),
+                    letterSpacing: 0.4,
                   ),
-                ),
-              ),
-              const SizedBox(height: 60),
-              // Indicateur de chargement discret
-              const SizedBox(
-                width: 20,
-                height: 20,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: Colors.white38,
                 ),
               ),
             ],

@@ -47,7 +47,7 @@ class AppConfig {
       supabaseUrl.isNotEmpty && supabaseAnonKey.isNotEmpty;
 
   // ── App ────────────────────────────────────────────────────
-  static const String appName    = 'MOBI';
+  static const String appName    = 'MonCoin';
   static const String appVersion = '1.0.0';
 
   /// Taille maximale d'une image avant compression (en octets) — 10 Mo

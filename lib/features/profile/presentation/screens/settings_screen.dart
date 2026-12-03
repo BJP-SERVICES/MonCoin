@@ -57,8 +57,8 @@ class SettingsScreen extends ConsumerWidget {
 
   void _openWhatsApp(BuildContext context, bool isEnglish) {
     final text = isEnglish
-        ? 'Hello MOBI team, I would like to contact you regarding the application.'
-        : 'Bonjour l\'équipe MOBI, je souhaite vous contacter au sujet de l\'application.';
+        ? 'Hello MonCoin team, I would like to contact you regarding the application.'
+        : 'Bonjour l\'équipe MonCoin, je souhaite vous contacter au sujet de l\'application.';
     final url = 'https://wa.me/237688559900?text=${Uri.encodeComponent(text)}';
     _launchUrl(
       context,
@@ -70,7 +70,7 @@ class SettingsScreen extends ConsumerWidget {
   }
 
   void _openEmail(BuildContext context, bool isEnglish) {
-    final subject = isEnglish ? 'Contact MOBI Support' : 'Contact Support MOBI';
+    final subject = isEnglish ? 'Contact MonCoin Support' : 'Contact Support MonCoin';
     final url = 'mailto:$supportEmail?subject=${Uri.encodeComponent(subject)}';
     _launchUrl(
       context,
@@ -105,8 +105,8 @@ class SettingsScreen extends ConsumerWidget {
         ),
         content: Text(
           isEnglish
-              ? 'Your MOBI account is secured with Google OAuth. Your password and recovery options are managed directly by Google.'
-              : 'Votre compte MOBI est connecté via Google. Votre mot de passe et vos options de récupération sont gérés de manière sécurisée par Google.',
+              ? 'Your MonCoin account is secured with Google OAuth. Your password and recovery options are managed directly by Google.'
+              : 'Votre compte MonCoin est connecté via Google. Votre mot de passe et vos options de récupération sont gérés de manière sécurisée par Google.',
           style: const TextStyle(height: 1.4, fontSize: 13),
         ),
         actions: [
@@ -655,10 +655,10 @@ class SettingsScreen extends ConsumerWidget {
                         ),
                         child: const Center(
                           child: Text(
-                            'M',
+                            'MC',
                             style: TextStyle(
                               color: Colors.white,
-                              fontSize: 28,
+                              fontSize: 22,
                               fontWeight: FontWeight.w900,
                               fontFamily: 'Poppins',
                             ),
@@ -671,7 +671,7 @@ class SettingsScreen extends ConsumerWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             const Text(
-                              'MOBI – Move In Living',
+                              'MonCoin',
                               style: TextStyle(
                                 fontWeight: FontWeight.bold,
                                 fontSize: 15,
@@ -687,7 +687,7 @@ class SettingsScreen extends ConsumerWidget {
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              'Version $appVersion',
+                              'Version $appVersion • Made in Cameroun 🇨🇲',
                               style: TextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.w600,
@@ -742,13 +742,15 @@ class SettingsScreen extends ConsumerWidget {
 
           const SizedBox(height: AppDimensions.spacingXxl),
 
-          // Copyright
+          // Copyright & Crédits Made in Cameroun
           Center(
             child: Text(
-              '© 2026 MOBI. Made with ❤️ in Cameroon 🇨🇲',
+              '© 2026 MonCoin • Made in Cameroun 🇨🇲\nBIYOGMAM JAMES PHILIPPE • biyogmamj@gmail.com',
+              textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 11,
-                color: AppColors.textSecondary.withValues(alpha: 0.8),
+                height: 1.5,
+                color: AppColors.textSecondary.withValues(alpha: 0.85),
               ),
             ),
           ),
@@ -773,8 +775,8 @@ class SettingsScreen extends ConsumerWidget {
         content: SingleChildScrollView(
           child: Text(
             isEnglish
-                ? 'MOBI (Move In Living) is the reference community application designed to help locals and tourists discover the best places in Cameroon: restaurants, hotels, beaches, relaxation spots, parks, and cultural activities.\n\nOur goal is to promote local tourism, showcase Cameroonian businesses, and offer an authentic, community-driven guide with verified ratings and recommendations.'
-                : 'MOBI (Move In Living) est l\'application communautaire de référence conçue pour faire découvrir aux résidents et aux touristes les meilleurs endroits du Cameroun : restaurants, hôtels, plages, espaces de détente, parcs et loisirs.\n\nNotre mission est de valoriser le tourisme local, soutenir les établissements camerounais et offrir un guide authentique, participatif et fiable grâce aux notes et recommandations de la communauté.',
+                ? 'MonCoin is the reference community application designed to help locals and tourists discover the best places in Cameroon: restaurants, hotels, beaches, relaxation spots, parks, and cultural activities.\n\nMade in Cameroun by BIYOGMAM JAMES PHILIPPE (biyogmamj@gmail.com), our goal is to promote local tourism, showcase Cameroonian businesses, and offer an authentic, community-driven guide with verified ratings and recommendations.'
+                : 'MonCoin est l\'application communautaire de référence conçue pour faire découvrir aux résidents et aux touristes les meilleurs endroits du Cameroun : restaurants, hôtels, plages, espaces de détente, parcs et loisirs.\n\nMade in Cameroun par BIYOGMAM JAMES PHILIPPE (biyogmamj@gmail.com), notre mission est de valoriser le tourisme local, soutenir les établissements camerounais et offrir un guide authentique, participatif et fiable grâce aux notes et recommandations de la communauté.',
             style: const TextStyle(height: 1.4, fontSize: 13),
           ),
         ),
@@ -799,8 +801,8 @@ class SettingsScreen extends ConsumerWidget {
         content: SingleChildScrollView(
           child: Text(
             isEnglish
-                ? '1. Acceptance: By using MOBI, you agree to these terms.\n2. Respect: Harassment, hate speech, and fraudulent publications are strictly prohibited.\n3. Content: Users are responsible for the photos, reviews, and messages they post.\n4. Moderation: MOBI reserves the right to remove any inappropriate content and suspend abusive accounts.'
-                : '1. Acceptation : L\'utilisation de MOBI implique l\'adhésion intégrale aux présentes conditions.\n2. Respect : Tout comportement haineux, propos injurieux ou publication frauduleuse est formellement interdit.\n3. Contenu : Les membres sont responsables des photos, avis et messages qu\'ils partagent.\n4. Modération : L\'équipe MOBI se réserve le droit de supprimer tout contenu inapproprié et de suspendre les comptes enfreignant ces règles.',
+                ? '1. Acceptance: By using MonCoin, you agree to these terms.\n2. Respect: Harassment, hate speech, and fraudulent publications are strictly prohibited.\n3. Content: Users are responsible for the photos, reviews, and messages they post.\n4. Moderation: MonCoin reserves the right to remove any inappropriate content and suspend abusive accounts.'
+                : '1. Acceptation : L\'utilisation de MonCoin implique l\'adhésion intégrale aux présentes conditions.\n2. Respect : Tout comportement haineux, propos injurieux ou publication frauduleuse est formellement interdit.\n3. Contenu : Les membres sont responsables des photos, avis et messages qu\'ils partagent.\n4. Modération : L\'équipe MonCoin se réserve le droit de supprimer tout contenu inapproprié et de suspendre les comptes enfreignant ces règles.',
             style: const TextStyle(height: 1.4, fontSize: 13),
           ),
         ),
@@ -825,8 +827,8 @@ class SettingsScreen extends ConsumerWidget {
         content: SingleChildScrollView(
           child: Text(
             isEnglish
-                ? 'Your privacy is paramount. MOBI only collects the information necessary to provide and improve its services (email, username, optional profile photo, and GPS location when publishing).\n\nYour personal data is never sold to third parties. Private messages are encrypted and accessible only to participants.'
-                : 'Votre vie privée est essentielle. MOBI recueille uniquement les informations nécessaires au bon fonctionnement de l\'application (email, pseudo, photo facultative et géolocalisation lors des publications).\n\nVos données ne sont jamais vendues à des tiers. Les conversations privées sont strictement confidentielles entre les membres concernés.',
+                ? 'Your privacy is paramount. MonCoin only collects the information necessary to provide and improve its services (email, username, optional profile photo, and GPS location when publishing).\n\nYour personal data is never sold to third parties. Private messages are encrypted and accessible only to participants.'
+                : 'Votre vie privée est essentielle. MonCoin recueille uniquement les informations nécessaires au bon fonctionnement de l\'application (email, pseudo, photo facultative et géolocalisation lors des publications).\n\nVos données ne sont jamais vendues à des tiers. Les conversations privées sont strictement confidentielles entre les membres concernés.',
             style: const TextStyle(height: 1.4, fontSize: 13),
           ),
         ),

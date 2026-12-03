@@ -1,8 +1,10 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:video_player/video_player.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_strings.dart';
@@ -11,6 +13,7 @@ import '../../../../core/router/route_names.dart';
 import '../../../../core/widgets/mobi_button.dart';
 import '../../../../core/widgets/mobi_empty_state.dart';
 import '../../../../core/utils/snackbar_utils.dart';
+import '../../../../core/services/location_service.dart';
 import '../../../../core/services/media_service.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
 import '../providers/publish_notifier.dart';
@@ -380,45 +383,67 @@ class _PublishScreenState extends ConsumerState<PublishScreen> {
                 ),
                 const SizedBox(height: AppDimensions.spacingM),
 
-                // ── Position GPS ──────────────────────────────────
+                // ── Position GPS ou Carte manuelle ────────────────
                 Card(
                   elevation: 0,
                   color: AppColors.surfaceVariant,
-                  child: SwitchListTile(
-                    title: const Text('Attacher les coordonnées GPS',
-                        style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
-                    subtitle: Text(
-                      state.attachLocation && state.location != null
-                          ? 'Position et ville détectées : ${state.location!.city ?? _city} (${state.location!.latitude.toStringAsFixed(4)}, ${state.location!.longitude.toStringAsFixed(4)})'
-                          : 'Détection automatique de la position et de la ville',
-                      style: const TextStyle(fontSize: 12),
-                    ),
-                    secondary: Icon(
-                      Icons.my_location_rounded,
-                      color: state.attachLocation ? AppColors.primary : AppColors.neutral500,
-                    ),
-                    value: state.attachLocation,
-                    activeThumbColor: AppColors.primary,
-                    onChanged: state.isUploading
-                        ? null
-                        : (_) async {
-                            final messenger = ScaffoldMessenger.of(context);
-                            await ref.read(publishProvider.notifier).toggleLocation();
-                            if (!mounted) return;
-                            final loc = ref.read(publishProvider).location;
-                            if (loc?.city != null) {
-                              final detectedCity = loc!.city!;
-                              setState(() {
-                                _city = detectedCity;
-                              });
-                              messenger.showSnackBar(
-                                SnackBar(
-                                  content: Text('Position GPS et ville détectée : $detectedCity'),
-                                  backgroundColor: AppColors.primary,
-                                ),
-                              );
-                            }
-                          },
+                  child: Column(
+                    children: [
+                      SwitchListTile(
+                        title: const Text('Attacher ma position GPS actuelle',
+                            style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+                        subtitle: Text(
+                          state.attachLocation && state.location != null
+                              ? 'Position sélectionnée : ${state.location!.city ?? _city} (${state.location!.latitude.toStringAsFixed(4)}, ${state.location!.longitude.toStringAsFixed(4)})'
+                              : 'Activez si vous êtes actuellement sur place',
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                        secondary: Icon(
+                          Icons.my_location_rounded,
+                          color: state.attachLocation ? AppColors.primary : AppColors.neutral500,
+                        ),
+                        value: state.attachLocation,
+                        activeThumbColor: AppColors.primary,
+                        onChanged: state.isUploading
+                            ? null
+                            : (_) async {
+                                final messenger = ScaffoldMessenger.of(context);
+                                await ref.read(publishProvider.notifier).toggleLocation();
+                                if (!mounted) return;
+                                final loc = ref.read(publishProvider).location;
+                                if (loc?.city != null) {
+                                  final detectedCity = loc!.city!;
+                                  setState(() {
+                                    _city = detectedCity;
+                                  });
+                                  messenger.showSnackBar(
+                                    SnackBar(
+                                      content: Text('Position GPS et ville détectée : $detectedCity'),
+                                      backgroundColor: AppColors.primary,
+                                    ),
+                                  );
+                                }
+                              },
+                      ),
+                      const Divider(height: 1),
+                      ListTile(
+                        leading: const Icon(Icons.pin_drop_outlined, color: AppColors.primary),
+                        title: const Text(
+                          'Pas sur place ? Choisir sur la carte',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                        subtitle: const Text(
+                          'Pointez l\'endroit exact sur la carte du Cameroun',
+                          style: TextStyle(fontSize: 11),
+                        ),
+                        trailing: const Icon(Icons.map_outlined, size: 18, color: AppColors.primary),
+                        onTap: state.isUploading ? null : () => _openMapLocationPicker(context),
+                      ),
+                    ],
                   ),
                 ),
 
@@ -439,6 +464,44 @@ class _PublishScreenState extends ConsumerState<PublishScreen> {
         ),
       ),
     );
+  }
+
+  // ── Sélecteur manuel du lieu sur la carte ───────────────────
+  Future<void> _openMapLocationPicker(BuildContext context) async {
+    final cityCoords = LocationService.cameroonCityCoordinates[_city] ?? [4.0511, 9.7679];
+    final currentLoc = ref.read(publishProvider).location;
+    final initialLatLng = currentLoc != null
+        ? LatLng(currentLoc.latitude, currentLoc.longitude)
+        : LatLng(cityCoords[0], cityCoords[1]);
+
+    final selected = await showModalBottomSheet<LatLng>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _MapLocationPickerModal(
+        initialCenter: initialLatLng,
+        cityName: _city,
+      ),
+    );
+
+    if (selected != null && mounted) {
+      await ref.read(publishProvider.notifier).setManualLocation(
+            selected.latitude,
+            selected.longitude,
+            fallbackCity: _city,
+          );
+      if (!mounted) return;
+      final detected = ref.read(publishProvider).location?.city;
+      if (detected != null && detected.isNotEmpty) {
+        setState(() => _city = detected);
+      }
+      if (context.mounted) {
+        MobiSnackbar.success(
+          context,
+          'Lieu pointé sur la carte (${detected ?? _city})',
+        );
+      }
+    }
   }
 
   // ── Prévisualisation photo plein écran ──────────────────────
@@ -1036,6 +1099,137 @@ class _PhotoPreviewModal extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+// ── Modale Carte interactive pour pointer un lieu à distance ───────
+class _MapLocationPickerModal extends StatefulWidget {
+  final LatLng initialCenter;
+  final String cityName;
+
+  const _MapLocationPickerModal({
+    required this.initialCenter,
+    required this.cityName,
+  });
+
+  @override
+  State<_MapLocationPickerModal> createState() => _MapLocationPickerModalState();
+}
+
+class _MapLocationPickerModalState extends State<_MapLocationPickerModal> {
+  late LatLng _picked;
+
+  @override
+  void initState() {
+    super.initState();
+    _picked = widget.initialCenter;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final h = MediaQuery.of(context).size.height * 0.78;
+    return Container(
+      height: h,
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 12, 10),
+            child: Row(
+              children: [
+                const Icon(Icons.pin_drop_rounded, color: AppColors.primary),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Pointer le lieu sur la carte',
+                        style: TextStyle(
+                          fontFamily: 'Poppins',
+                          fontWeight: FontWeight.bold,
+                          fontSize: 15,
+                        ),
+                      ),
+                      Text(
+                        'Touchez la carte pour placer le repère (${widget.cityName})',
+                        style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.close_rounded),
+                  onPressed: () => Navigator.pop(context),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: Stack(
+              children: [
+                FlutterMap(
+                  options: MapOptions(
+                    initialCenter: widget.initialCenter,
+                    initialZoom: 13.5,
+                    onTap: (_, latLng) {
+                      setState(() => _picked = latLng);
+                    },
+                  ),
+                  children: [
+                    TileLayer(
+                      urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                      userAgentPackageName: 'com.moncoin.cameroon',
+                    ),
+                    MarkerLayer(
+                      markers: [
+                        Marker(
+                          point: _picked,
+                          width: 48,
+                          height: 48,
+                          child: const Icon(
+                            Icons.location_on_rounded,
+                            color: AppColors.primary,
+                            size: 44,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+                Positioned(
+                  bottom: 16,
+                  left: 16,
+                  right: 16,
+                  child: ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    icon: const Icon(Icons.check_rounded),
+                    label: Text(
+                      'Valider (${_picked.latitude.toStringAsFixed(4)}, ${_picked.longitude.toStringAsFixed(4)})',
+                      style: const TextStyle(
+                        fontFamily: 'Poppins',
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    onPressed: () => Navigator.pop(context, _picked),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -15,7 +15,7 @@ class MobiApp extends ConsumerWidget {
     final currentLang = ref.watch(appLanguageProvider);
 
     return MaterialApp.router(
-      title: 'MOBI',
+      title: 'MonCoin',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
       darkTheme: AppTheme.darkTheme,

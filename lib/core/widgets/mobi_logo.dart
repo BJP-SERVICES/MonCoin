@@ -61,12 +61,12 @@ class MobiLogo extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  'MOBI',
+                  'MonCoin',
                   style: TextStyle(
                     fontFamily: 'Poppins',
-                    fontSize: size * 0.65,
+                    fontSize: size * 0.58,
                     fontWeight: FontWeight.w900,
-                    letterSpacing: 2.0,
+                    letterSpacing: 0.8,
                     height: 1.0,
                     color: isDark ? Colors.white : AppColors.textPrimary,
                   ),
@@ -85,7 +85,7 @@ class MobiLogo extends StatelessWidget {
             if (showSubtitle) ...[
               const SizedBox(height: 2),
               Text(
-                'MOVE IN LIVING • CAMEROUN',
+                'MADE IN CAMEROUN 🇨🇲',
                 style: TextStyle(
                   fontFamily: 'Poppins',
                   fontSize: size * 0.22,
@@ -123,78 +123,77 @@ class MobiLogo extends StatelessWidget {
   }
 }
 
-/// Peintre vectoriel du symbole MOBI : Pin GPS + M stylisé fluide
+/// Peintre vectoriel du symbole MonCoin : Pièce dorée + Pin GPS découverte
 class _MobiEmblemPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final w = size.width;
     final h = size.height;
 
-    // Fond circulaire avec dégradé doux
+    // Fond circulaire avec dégradé nuit élégant
     final bgPaint = Paint()
       ..shader = const LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
-        colors: [Color(0xFF1E1E34), Color(0xFF141424)],
+        colors: [Color(0xFF23233D), Color(0xFF141424)],
       ).createShader(Rect.fromLTWH(0, 0, w, h));
 
     final r = w / 2;
     canvas.drawCircle(Offset(r, r), r, bgPaint);
 
-    // Bordure lumineuse subtile
+    // Anneau pièce dorée / orange signature MonCoin
     final borderPaint = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = w * 0.035
-      ..shader = LinearGradient(
+      ..strokeWidth = w * 0.055
+      ..shader = const LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
         colors: [
-          AppColors.primaryLight.withValues(alpha: 0.6),
-          AppColors.accent.withValues(alpha: 0.2),
+          Color(0xFFFFB800),
+          Color(0xFFFF6B35),
         ],
       ).createShader(Rect.fromLTWH(0, 0, w, h));
-    canvas.drawCircle(Offset(r, r), r - (w * 0.02), borderPaint);
+    canvas.drawCircle(Offset(r, r), r - (w * 0.045), borderPaint);
 
-    // Tracé du 'M' stylisé en forme de double onde / repère découverte
-    final mPath = Path();
-    final mPaint = Paint()
+    // Silhouette Pin GPS centrale
+    final pinPaint = Paint()
       ..style = PaintingStyle.fill
       ..shader = const LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
         colors: [
-          Color(0xFFFF8A5C), // Orange clair éclatant
-          Color(0xFFFF6B35), // Orange signature MOBI
-          Color(0xFFFFB800), // Accent doré chaud
+          Color(0xFFFF8A5C),
+          Color(0xFFFF6B35),
+          Color(0xFFFFB800),
         ],
-      ).createShader(Rect.fromLTWH(w * 0.2, h * 0.2, w * 0.6, h * 0.6));
+      ).createShader(Rect.fromLTWH(w * 0.22, h * 0.18, w * 0.56, h * 0.64));
 
-    // Dessin vectoriel du M dynamique
-    mPath.moveTo(w * 0.26, h * 0.72);
-    mPath.lineTo(w * 0.26, h * 0.38);
-    mPath.cubicTo(w * 0.26, h * 0.32, w * 0.32, h * 0.28, w * 0.38, h * 0.33);
-    mPath.lineTo(w * 0.50, h * 0.49);
-    mPath.lineTo(w * 0.62, h * 0.33);
-    mPath.cubicTo(w * 0.68, h * 0.28, w * 0.74, h * 0.32, w * 0.74, h * 0.38);
-    mPath.lineTo(w * 0.74, h * 0.72);
-    mPath.cubicTo(w * 0.74, h * 0.76, w * 0.68, h * 0.76, w * 0.68, h * 0.72);
-    mPath.lineTo(w * 0.68, h * 0.44);
-    mPath.lineTo(w * 0.54, h * 0.61);
-    mPath.cubicTo(w * 0.52, h * 0.64, w * 0.48, h * 0.64, w * 0.46, h * 0.61);
-    mPath.lineTo(w * 0.32, h * 0.44);
-    mPath.lineTo(w * 0.32, h * 0.72);
-    mPath.cubicTo(w * 0.32, h * 0.76, w * 0.26, h * 0.76, w * 0.26, h * 0.72);
-    mPath.close();
+    final pinPath = Path();
+    pinPath.moveTo(w * 0.50, h * 0.80);
+    pinPath.cubicTo(
+      w * 0.26, h * 0.58,
+      w * 0.24, h * 0.44,
+      w * 0.24, h * 0.38,
+    );
+    pinPath.arcToPoint(
+      Offset(w * 0.76, h * 0.38),
+      radius: Radius.circular(w * 0.26),
+      clockwise: true,
+    );
+    pinPath.cubicTo(
+      w * 0.76, h * 0.44,
+      w * 0.74, h * 0.58,
+      w * 0.50, h * 0.80,
+    );
+    pinPath.close();
+    canvas.drawPath(pinPath, pinPaint);
 
-    canvas.drawPath(mPath, mPaint);
+    // Cœur du Pin : pièce / étoile de découverte blanche nette
+    final innerDot = Paint()..color = Colors.white;
+    canvas.drawCircle(Offset(w * 0.50, h * 0.39), w * 0.115, innerDot);
 
-    // Point pin géolocalisation étincelant au sommet
-    final dotPaint = Paint()
-      ..shader = const RadialGradient(
-        colors: [Colors.white, AppColors.accent],
-      ).createShader(Rect.fromCircle(center: Offset(w * 0.50, h * 0.25), radius: w * 0.08));
-
-    canvas.drawCircle(Offset(w * 0.50, h * 0.25), w * 0.055, dotPaint);
+    final coreDot = Paint()..color = AppColors.primary;
+    canvas.drawCircle(Offset(w * 0.50, h * 0.39), w * 0.055, coreDot);
   }
 
   @override
