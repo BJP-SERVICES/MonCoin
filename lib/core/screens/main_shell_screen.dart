@@ -4,17 +4,62 @@ import 'package:go_router/go_router.dart';
 import '../constants/app_colors.dart';
 import '../constants/app_strings.dart';
 import '../widgets/member_action_sheet.dart';
+import '../widgets/mobi_logo.dart';
 import '../widgets/offline_banner_widget.dart';
+import '../widgets/responsive_container.dart';
 import '../../features/auth/presentation/providers/auth_providers.dart';
 
-/// Shell principal — contient la Bottom Navigation Bar des 5 onglets
+/// Shell principal — Bottom Navigation Bar sur mobile, NavigationRail sur Tablette/Ordinateur
 class MainShellScreen extends ConsumerWidget {
   final StatefulNavigationShell navigationShell;
   const MainShellScreen({super.key, required this.navigationShell});
 
+  void _handleNavTap(BuildContext context, bool isAuth, int index) {
+    // L'onglet Publier (index 2) est réservé aux membres
+    if (index == 2 && !isAuth) {
+      MemberActionSheet.show(
+        context,
+        featureTitle: 'Publier une découverte',
+      );
+      return;
+    }
+    navigationShell.goBranch(
+      index,
+      initialLocation: index == navigationShell.currentIndex,
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final isAuth = ref.watch(isAuthenticatedProvider);
+    final isMobile = ResponsiveBreakpoints.isMobile(context);
+    final isDesktop = ResponsiveBreakpoints.isDesktop(context);
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+
+    if (!isMobile) {
+      return Scaffold(
+        backgroundColor: isDark ? AppColors.backgroundDark : const Color(0xFFF5F6FA),
+        body: Row(
+          children: [
+            _DesktopNavigationRail(
+              selectedIndex: navigationShell.currentIndex,
+              extended: isDesktop,
+              onDestinationSelected: (idx) => _handleNavTap(context, isAuth, idx),
+            ),
+            const VerticalDivider(width: 1, thickness: 1),
+            Expanded(
+              child: Stack(
+                children: [
+                  navigationShell,
+                  const OfflineBannerWidget(),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
 
     return Scaffold(
       body: Stack(
@@ -26,21 +71,85 @@ class MainShellScreen extends ConsumerWidget {
       bottomNavigationBar: _BottomNav(
         currentIndex: navigationShell.currentIndex,
         isAuthenticated: isAuth,
-        onTap: (index) {
-          // L'onglet Publier (index 2) est réservé aux membres
-          if (index == 2 && !isAuth) {
-            MemberActionSheet.show(
-              context,
-              featureTitle: 'Publier une découverte',
-            );
-            return;
-          }
-          navigationShell.goBranch(
-            index,
-            initialLocation: index == navigationShell.currentIndex,
-          );
-        },
+        onTap: (index) => _handleNavTap(context, isAuth, index),
       ),
+    );
+  }
+}
+
+// ── NavigationRail latérale pour Tablette & Ordinateur ──────────────
+class _DesktopNavigationRail extends StatelessWidget {
+  final int selectedIndex;
+  final bool extended;
+  final ValueChanged<int> onDestinationSelected;
+
+  const _DesktopNavigationRail({
+    required this.selectedIndex,
+    required this.extended,
+    required this.onDestinationSelected,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    return NavigationRail(
+      extended: extended,
+      minWidth: 76,
+      minExtendedWidth: 210,
+      backgroundColor: isDark ? AppColors.surfaceDark : Colors.white,
+      selectedIndex: selectedIndex,
+      onDestinationSelected: onDestinationSelected,
+      indicatorColor: AppColors.primary.withValues(alpha: 0.14),
+      selectedIconTheme: const IconThemeData(color: AppColors.primary),
+      selectedLabelTextStyle: const TextStyle(
+        fontFamily: 'Poppins',
+        fontWeight: FontWeight.w700,
+        color: AppColors.primary,
+        fontSize: 13,
+      ),
+      unselectedLabelTextStyle: TextStyle(
+        fontFamily: 'Poppins',
+        fontWeight: FontWeight.w500,
+        color: isDark ? Colors.white70 : AppColors.textSecondary,
+        fontSize: 13,
+      ),
+      leading: Padding(
+        padding: EdgeInsets.symmetric(
+          vertical: 16,
+          horizontal: extended ? 14 : 8,
+        ),
+        child: extended
+            ? MobiLogo.horizontal(size: 32, isDark: isDark)
+            : const MobiLogo.mark(size: 36),
+      ),
+      destinations: const [
+        NavigationRailDestination(
+          icon: Icon(Icons.home_outlined),
+          selectedIcon: Icon(Icons.home_rounded),
+          label: Text(AppStrings.navHome),
+        ),
+        NavigationRailDestination(
+          icon: Icon(Icons.explore_outlined),
+          selectedIcon: Icon(Icons.explore_rounded),
+          label: Text(AppStrings.navExplore),
+        ),
+        NavigationRailDestination(
+          icon: Icon(Icons.add_box_outlined),
+          selectedIcon: Icon(Icons.add_box_rounded),
+          label: Text(AppStrings.navPublish),
+        ),
+        NavigationRailDestination(
+          icon: Icon(Icons.emoji_events_outlined),
+          selectedIcon: Icon(Icons.emoji_events_rounded),
+          label: Text(AppStrings.navTop),
+        ),
+        NavigationRailDestination(
+          icon: Icon(Icons.person_outlined),
+          selectedIcon: Icon(Icons.person_rounded),
+          label: Text(AppStrings.navProfile),
+        ),
+      ],
     );
   }
 }

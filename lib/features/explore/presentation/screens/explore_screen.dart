@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_dimensions.dart';
 import '../../../../core/widgets/mobi_empty_state.dart';
+import '../../../../core/widgets/responsive_container.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../data/services/explore_service.dart';
 import '../providers/explore_notifier.dart';
@@ -218,11 +219,37 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
                             )
                           : RefreshIndicator(
                               onRefresh: ref.read(exploreProvider.notifier).refresh,
-                              child: ListView.builder(
-                                padding: const EdgeInsets.only(bottom: 80),
-                                itemCount: state.places.length,
-                                itemBuilder: (context, index) {
-                                  return PlaceCard(place: state.places[index]);
+                              child: LayoutBuilder(
+                                builder: (context, constraints) {
+                                  final w = constraints.maxWidth;
+                                  if (w < ResponsiveBreakpoints.mobileMax) {
+                                    return ListView.builder(
+                                      padding: const EdgeInsets.only(bottom: 80),
+                                      itemCount: state.places.length,
+                                      itemBuilder: (context, index) {
+                                        return PlaceCard(place: state.places[index]);
+                                      },
+                                    );
+                                  }
+                                  final crossAxisCount = w >= 1050 ? 3 : 2;
+                                  return Center(
+                                    child: ConstrainedBox(
+                                      constraints: const BoxConstraints(maxWidth: 1200),
+                                      child: GridView.builder(
+                                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 80),
+                                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                                          crossAxisCount: crossAxisCount,
+                                          crossAxisSpacing: 16,
+                                          mainAxisSpacing: 16,
+                                          childAspectRatio: 0.92,
+                                        ),
+                                        itemCount: state.places.length,
+                                        itemBuilder: (context, index) {
+                                          return PlaceCard(place: state.places[index]);
+                                        },
+                                      ),
+                                    ),
+                                  );
                                 },
                               ),
                             ),

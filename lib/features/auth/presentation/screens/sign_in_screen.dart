@@ -10,6 +10,7 @@ import '../../../../core/router/route_names.dart';
 import '../../../../core/utils/validators.dart';
 import '../../../../core/utils/snackbar_utils.dart';
 import '../../../../core/widgets/mobi_logo.dart';
+import '../../../../core/widgets/responsive_container.dart';
 import '../providers/auth_providers.dart';
 import '../providers/auth_notifier.dart';
 
@@ -107,7 +108,9 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(AppDimensions.paddingPageH),
-          child: Form(
+          child: ResponsiveCenter(
+            maxWidth: 460,
+            child: Form(
             key: _formKey,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -128,7 +131,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                     style: Theme.of(context).textTheme.headlineMedium),
                 const SizedBox(height: AppDimensions.spacingS),
                 Text(
-                  'Bon retour sur MOBI\u00a0!',
+                  'Bon retour sur MonCoin\u00a0!',
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                         color: AppColors.textSecondary),
                 ),
@@ -221,6 +224,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                   ],
                 ),
               ],
+            ),
             ),
           ),
         ),

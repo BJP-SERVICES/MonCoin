@@ -8,6 +8,7 @@ import '../../../../core/providers/app_providers.dart';
 import '../../../../core/router/route_names.dart';
 import '../../../../core/utils/snackbar_utils.dart';
 import '../../../../core/utils/validators.dart';
+import '../../../../core/widgets/responsive_container.dart';
 import '../../../auth/data/services/auth_service.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
 
@@ -282,8 +283,8 @@ class SettingsScreen extends ConsumerWidget {
         title: Text(isEnglish ? 'Log Out' : 'Déconnexion'),
         content: Text(
           isEnglish
-              ? 'Are you sure you want to log out of MOBI?'
-              : 'Êtes-vous sûr de vouloir vous déconnecter de MOBI ?',
+              ? 'Are you sure you want to log out of MonCoin?'
+              : 'Êtes-vous sûr de vouloir vous déconnecter de MonCoin ?',
         ),
         actions: [
           TextButton(
@@ -332,11 +333,13 @@ class SettingsScreen extends ConsumerWidget {
         ),
         elevation: 0,
       ),
-      body: ListView(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppDimensions.paddingPageH,
-          vertical: AppDimensions.spacingL,
-        ),
+      body: ResponsiveCenter(
+        maxWidth: 680,
+        child: ListView(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppDimensions.paddingPageH,
+            vertical: AppDimensions.spacingL,
+          ),
         children: [
           // ── 1. PRÉFÉRENCES GÉNÉRALES ─────────────────────────────
           _SectionTitle(title: isEnglish ? 'Preferences' : 'Préférences de l\'application'),
@@ -756,6 +759,7 @@ class SettingsScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 80),
         ],
+        ),
       ),
     );
   }

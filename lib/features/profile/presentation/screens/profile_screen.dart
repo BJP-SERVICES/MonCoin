@@ -7,6 +7,7 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_dimensions.dart';
 import '../../../../core/router/route_names.dart';
 import '../../../../core/widgets/mobi_empty_state.dart';
+import '../../../../core/widgets/responsive_container.dart';
 import '../../../../core/utils/snackbar_utils.dart';
 import '../../../../shared/models/user_profile.dart';
 import '../../../auth/data/services/profile_service.dart';
@@ -198,9 +199,11 @@ class _AuthenticatedProfileView extends ConsumerWidget {
 
           // ── Corps du profil ───────────────────────────────────
           SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.all(AppDimensions.paddingPageH),
-              child: Column(
+            child: ResponsiveCenter(
+              maxWidth: 720,
+              child: Padding(
+                padding: const EdgeInsets.all(AppDimensions.paddingPageH),
+                child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   // Nom + username
@@ -322,6 +325,7 @@ class _AuthenticatedProfileView extends ConsumerWidget {
                   const SizedBox(height: AppDimensions.spacingM),
                   _UserPostsGrid(userId: profile.id),
                 ],
+              ),
               ),
             ),
           ),

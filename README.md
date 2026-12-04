@@ -1,6 +1,9 @@
-# MOBI – Move In Living
+# MonCoin
 
-> Application communautaire de référence pour découvrir les meilleurs endroits au Cameroun (restaurants, hôtels, plages, détente, loisirs, etc.).
+> Application communautaire **Made in Cameroun 🇨🇲** de référence pour découvrir les meilleurs endroits au Cameroun (restaurants, hôtels, plages, détente, loisirs, etc.).
+>
+> **Créateur :** BIYOGMAM JAMES PHILIPPE — [biyogmamj@gmail.com](mailto:biyogmamj@gmail.com)
+> **Dépôt GitHub :** [https://github.com/BJP-SERVICES/MonCoin](https://github.com/BJP-SERVICES/MonCoin)
 
 ---
 

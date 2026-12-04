@@ -10,6 +10,7 @@ import '../../../../core/router/route_names.dart';
 import '../../../../core/utils/validators.dart';
 import '../../../../core/utils/snackbar_utils.dart';
 import '../../../../core/widgets/mobi_logo.dart';
+import '../../../../core/widgets/responsive_container.dart';
 import '../providers/auth_providers.dart';
 import '../providers/auth_notifier.dart';
 
@@ -140,7 +141,9 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(AppDimensions.paddingPageH),
-          child: Form(
+          child: ResponsiveCenter(
+            maxWidth: 460,
+            child: Form(
             key: _formKey,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -158,7 +161,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
                     style: Theme.of(context).textTheme.headlineMedium),
                 const SizedBox(height: AppDimensions.spacingS),
                 Text(
-                  'Rejoignez la communauté MOBI',
+                  'Rejoignez la communauté MonCoin',
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                         color: AppColors.textSecondary),
                 ),
@@ -267,6 +270,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
                   ),
                 ),
               ],
+            ),
             ),
           ),
         ),

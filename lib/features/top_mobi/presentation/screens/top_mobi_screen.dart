@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_dimensions.dart';
 import '../../../../core/widgets/mobi_empty_state.dart';
+import '../../../../core/widgets/responsive_container.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../../explore/data/services/explore_service.dart';
 import '../providers/top_mobi_notifier.dart';
@@ -261,11 +262,14 @@ class TopMobiScreen extends ConsumerWidget {
 
             // ── Contenu principal : Lieux ou Publications ──────────
             Expanded(
-              child: state.isLoading
-                  ? const Center(child: CircularProgressIndicator())
-                  : state.activeTab == TopMobiTab.places
-                      ? _buildPlacesTab(context, ref, state, theme, isDark)
-                      : _buildPostsTab(context, ref, state, theme, isDark),
+              child: ResponsiveCenter(
+                maxWidth: 760,
+                child: state.isLoading
+                    ? const Center(child: CircularProgressIndicator())
+                    : state.activeTab == TopMobiTab.places
+                        ? _buildPlacesTab(context, ref, state, theme, isDark)
+                        : _buildPostsTab(context, ref, state, theme, isDark),
+              ),
             ),
           ],
         ),

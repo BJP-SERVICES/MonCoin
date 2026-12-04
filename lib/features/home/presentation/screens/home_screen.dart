@@ -8,6 +8,7 @@ import '../../../../core/router/route_names.dart';
 import '../../../../core/widgets/member_action_sheet.dart';
 import '../../../../core/widgets/mobi_app_bar.dart';
 import '../../../../core/widgets/mobi_empty_state.dart';
+import '../../../../core/widgets/responsive_container.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../../messaging/presentation/providers/notification_notifier.dart';
 import '../providers/feed_notifier.dart';
@@ -240,7 +241,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                               }
 
                               final post = feedState.posts[index];
-                              return PostCard(key: ValueKey(post.id), post: post);
+                              return ResponsiveCenter(
+                                maxWidth: 620,
+                                child: PostCard(key: ValueKey(post.id), post: post),
+                              );
                             },
                           ),
                   ),

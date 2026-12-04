@@ -12,6 +12,7 @@ import '../../../../core/constants/app_dimensions.dart';
 import '../../../../core/router/route_names.dart';
 import '../../../../core/widgets/mobi_button.dart';
 import '../../../../core/widgets/mobi_empty_state.dart';
+import '../../../../core/widgets/responsive_container.dart';
 import '../../../../core/utils/snackbar_utils.dart';
 import '../../../../core/services/location_service.dart';
 import '../../../../core/services/media_service.dart';
@@ -139,7 +140,9 @@ class _PublishScreenState extends ConsumerState<PublishScreen> {
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(AppDimensions.paddingPageH),
-          child: Form(
+          child: ResponsiveCenter(
+            maxWidth: 640,
+            child: Form(
             key: _formKey,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -485,6 +488,7 @@ class _PublishScreenState extends ConsumerState<PublishScreen> {
 
                 const SizedBox(height: AppDimensions.spacingXxl),
               ],
+            ),
             ),
           ),
         ),
