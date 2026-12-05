@@ -67,9 +67,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           location == '/' ||
           location == '/index.html' ||
           (isOAuthCallback && location != RouteNames.splash) ||
-          (state.error != null &&
-              (isOAuthCallback ||
-                  ref.read(authStatusProvider) == MobiAuthStatus.loading))) {
+          state.error != null) {
         return RouteNames.splash;
       }
 
@@ -205,45 +203,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
     ],
 
-    // ── Page d'erreur (avec protection OAuth callback) ────────
+    // ── Page d'erreur (redirection douce vers SplashScreen pour éviter "Page introuvable" sur OAuth) ──
     errorBuilder: (context, state) {
-      final errUri = state.uri.toString();
-      final baseUri = Uri.base.toString();
-      final isAuthLoading = ref.read(authStatusProvider) == MobiAuthStatus.loading;
-      if (isAuthLoading ||
-          errUri.isEmpty ||
-          errUri == '/' ||
-          errUri == '/index.html' ||
-          errUri.contains('access_token') ||
-          errUri.contains('refresh_token') ||
-          errUri.contains('token_type') ||
-          errUri.contains('expires_in') ||
-          errUri.contains('provider_token') ||
-          errUri.contains('code=') ||
-          errUri.contains('callback') ||
-          errUri.contains('error_description') ||
-          baseUri.contains('access_token') ||
-          baseUri.contains('code=')) {
-        return const SplashScreen();
-      }
-      return Scaffold(
-        body: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.error_outline_rounded, size: 64, color: Colors.red),
-              const SizedBox(height: 16),
-              Text('Page introuvable',
-                  style: Theme.of(context).textTheme.headlineSmall),
-              const SizedBox(height: 8),
-              TextButton(
-                onPressed: () => context.go(RouteNames.home),
-                child: const Text("Retour à l'accueil"),
-              ),
-            ],
-          ),
-        ),
-      );
+      return const SplashScreen();
     },
   );
 });

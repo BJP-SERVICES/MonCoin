@@ -38,57 +38,33 @@ class ProfileService {
 
       final json = Map<String, dynamic>.from(response as Map);
 
-      // 1. Tenter la récupération via RPC
-      bool statsFetched = false;
+      // Calculer les statistiques réelles directement en parallèle depuis les tables
       try {
-        final statsResponse = await _client
-            .rpc('get_profile_stats', params: {'p_user_id': userId})
-            .maybeSingle()
-            .timeout(const Duration(seconds: 3));
-
-        if (statsResponse != null) {
-          final stats = Map<String, dynamic>.from(statsResponse as Map);
-          json['posts_count'] = stats['posts_count'] ?? 0;
-          json['followers_count'] = stats['followers_count'] ?? 0;
-          json['following_count'] = stats['following_count'] ?? 0;
-          statsFetched = true;
-        }
-      } catch (_) {
-        statsFetched = false;
-      }
-
-      // 2. Si le RPC n'est pas disponible, calculer directement depuis les tables réelles
-      if (!statsFetched) {
-        try {
-          // Nombre réel de publications publiées
-          final postsRes = await _client
+        final results = await Future.wait<dynamic>([
+          _client
               .from('posts')
               .select('id')
               .eq('user_id', userId)
               .eq('is_published', true)
-              .timeout(const Duration(seconds: 3));
-          json['posts_count'] = (postsRes as List<dynamic>).length;
-
-          // Nombre réel d'abonnés
-          final followersRes = await _client
+              .timeout(const Duration(seconds: 4)),
+          _client
               .from('followers')
               .select('follower_id')
               .eq('following_id', userId)
-              .timeout(const Duration(seconds: 3));
-          json['followers_count'] = (followersRes as List<dynamic>).length;
-
-          // Nombre réel d'abonnements
-          final followingRes = await _client
+              .timeout(const Duration(seconds: 4)),
+          _client
               .from('followers')
               .select('following_id')
               .eq('follower_id', userId)
-              .timeout(const Duration(seconds: 3));
-          json['following_count'] = (followingRes as List<dynamic>).length;
-        } catch (_) {
-          json['posts_count'] ??= 0;
-          json['followers_count'] ??= 0;
-          json['following_count'] ??= 0;
-        }
+              .timeout(const Duration(seconds: 4)),
+        ]);
+        json['posts_count'] = (results[0] as List<dynamic>).length;
+        json['followers_count'] = (results[1] as List<dynamic>).length;
+        json['following_count'] = (results[2] as List<dynamic>).length;
+      } catch (_) {
+        json['posts_count'] ??= 0;
+        json['followers_count'] ??= 0;
+        json['following_count'] ??= 0;
       }
 
       return UserProfile.fromJson(json);

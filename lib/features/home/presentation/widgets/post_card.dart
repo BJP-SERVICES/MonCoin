@@ -15,6 +15,7 @@ import '../../../../shared/models/post.dart';
 import '../../../../shared/models/post_media.dart';
 import '../../../../shared/models/user_profile.dart';
 import '../../../../shared/models/content_report.dart';
+import '../../../auth/data/services/profile_service.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../../profile/presentation/providers/follow_provider.dart';
 import '../../../messaging/data/services/chat_service.dart';
@@ -844,22 +845,33 @@ class _AuthorProfileSheetContentState extends ConsumerState<_AuthorProfileSheetC
               ),
             ],
             const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
-              decoration: BoxDecoration(
-                color: AppColors.surfaceVariant,
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
-                children: [
-                  _buildStatColumn('Publications', author.postsCount),
-                  Container(height: 24, width: 1, color: AppColors.border),
-                  _buildStatColumn('Abonnés', displayedFollowers),
-                  Container(height: 24, width: 1, color: AppColors.border),
-                  _buildStatColumn('Abonnements', author.followingCount),
-                ],
-              ),
+            FutureBuilder<UserProfile?>(
+              future: ProfileService.instance.getProfileById(author.id),
+              builder: (context, snapshot) {
+                final live = snapshot.data;
+                final postsCount = live?.postsCount ?? author.postsCount;
+                final int followersCount = live != null
+                    ? (live.followersCount + _followersDelta).clamp(0, 999999)
+                    : displayedFollowers;
+                final followingCount = live?.followingCount ?? author.followingCount;
+                return Container(
+                  padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceVariant,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceAround,
+                    children: [
+                      _buildStatColumn('Publications', postsCount),
+                      Container(height: 24, width: 1, color: AppColors.border),
+                      _buildStatColumn('Abonnés', followersCount),
+                      Container(height: 24, width: 1, color: AppColors.border),
+                      _buildStatColumn('Abonnements', followingCount),
+                    ],
+                  ),
+                );
+              },
             ),
             const SizedBox(height: 20),
             Row(
