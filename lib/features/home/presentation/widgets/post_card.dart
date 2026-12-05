@@ -172,7 +172,15 @@ class _PostCardState extends ConsumerState<PostCard> {
                   ),
                 ),
                 if (post.author != null) ...[
-                  const SizedBox(width: 4),
+                  // Bouton Suivre / Abonné directement visible sur le post
+                  if (ref.watch(currentProfileProvider)?.id != post.author!.id) ...[
+                    const SizedBox(width: 4),
+                    _InlineFollowButton(
+                      authorId: post.author!.id,
+                      authorName: post.author!.displayName,
+                    ),
+                  ],
+                  const SizedBox(width: 2),
                   IconButton(
                     icon: const Icon(Icons.chat_bubble_outline_rounded, size: 18),
                     color: AppColors.primary,
@@ -1856,6 +1864,78 @@ class _VerticalVideoActionButton extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Bouton Suivre / Abonné directement affiché dans l'en-tête d'une publication
+class _InlineFollowButton extends ConsumerWidget {
+  final String authorId;
+  final String authorName;
+
+  const _InlineFollowButton({
+    required this.authorId,
+    required this.authorName,
+  });
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final isAuth = ref.watch(isAuthenticatedProvider);
+    final followState = ref.watch(followNotifierProvider(authorId));
+
+    return InkWell(
+      onTap: () async {
+        if (!isAuth) {
+          MemberActionSheet.show(context, featureTitle: "l'abonnement aux membres");
+          return;
+        }
+        try {
+          final nowFollowing = await ref
+              .read(followNotifierProvider(authorId).notifier)
+              .toggleFollow();
+          ref.read(authProvider.notifier).refreshProfile();
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  nowFollowing
+                      ? 'Vous suivez maintenant $authorName'
+                      : 'Vous ne suivez plus $authorName',
+                ),
+                duration: const Duration(seconds: 2),
+              ),
+            );
+          }
+        } catch (e) {
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Erreur : $e')),
+            );
+          }
+        }
+      },
+      borderRadius: BorderRadius.circular(14),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          color: followState.isFollowing
+              ? AppColors.primary.withValues(alpha: 0.1)
+              : AppColors.primary,
+          borderRadius: BorderRadius.circular(14),
+          border: followState.isFollowing
+              ? Border.all(color: AppColors.primary.withValues(alpha: 0.45))
+              : null,
+        ),
+        child: Text(
+          followState.isFollowing ? 'Abonné' : 'Suivre',
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w700,
+            color: followState.isFollowing ? AppColors.primary : Colors.white,
+          ),
+        ),
       ),
     );
   }

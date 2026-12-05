@@ -1,7 +1,10 @@
 import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../../core/config/app_config.dart';
 import '../../../../shared/models/chat_message.dart';
 import '../../../../shared/models/conversation.dart';
+import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../data/services/chat_service.dart';
 
 // ============================================================
@@ -35,9 +38,41 @@ class ConversationsState {
 class ConversationsNotifier extends StateNotifier<ConversationsState> {
   ConversationsNotifier() : super(const ConversationsState()) {
     loadConversations();
+    _subscribeRealtime();
   }
 
   final ChatService _service = ChatService.instance;
+  RealtimeChannel? _channel;
+
+  void _subscribeRealtime() {
+    if (!AppConfig.isConfigured) return;
+    try {
+      final client = Supabase.instance.client;
+      final user = client.auth.currentUser;
+      if (user == null) return;
+
+      _channel = client
+          .channel('public:messages:conv_${user.id}')
+          .onPostgresChanges(
+            event: PostgresChangeEvent.insert,
+            schema: 'public',
+            table: 'messages',
+            callback: (payload) {
+              final senderId = payload.newRecord['sender_id'] as String?;
+              if (senderId != user.id) {
+                loadConversations();
+              }
+            },
+          )
+          .subscribe();
+    } catch (_) {}
+  }
+
+  @override
+  void dispose() {
+    _channel?.unsubscribe();
+    super.dispose();
+  }
 
   Future<void> loadConversations() async {
     state = state.copyWith(isLoading: true, error: null);
@@ -57,7 +92,13 @@ class ConversationsNotifier extends StateNotifier<ConversationsState> {
 
 final conversationsProvider =
     StateNotifierProvider<ConversationsNotifier, ConversationsState>((ref) {
+  ref.watch(authStatusProvider);
   return ConversationsNotifier();
+});
+
+final unreadMessagesCountProvider = Provider<int>((ref) {
+  final convs = ref.watch(conversationsProvider).conversations;
+  return convs.fold<int>(0, (sum, c) => sum + c.unreadCount);
 });
 
 

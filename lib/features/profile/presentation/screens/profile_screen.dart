@@ -15,6 +15,7 @@ import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../../auth/presentation/providers/auth_notifier.dart';
 import '../../../home/presentation/providers/feed_notifier.dart';
 import '../../../publish/data/services/publish_service.dart';
+import '../../data/services/follow_service.dart';
 
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
@@ -463,9 +464,28 @@ class _StatsRow extends StatelessWidget {
       mainAxisAlignment: MainAxisAlignment.spaceAround,
       children: [
         _Stat(label: 'Publications', count: profile.postsCount),
-        _Stat(label: 'Abonnés',      count: profile.followersCount),
-        _Stat(label: 'Abonnements',  count: profile.followingCount),
+        _Stat(
+          label: 'Abonnés',
+          count: profile.followersCount,
+          onTap: () => _openFollowList(context, profile.id, isFollowers: true),
+        ),
+        _Stat(
+          label: 'Abonnements',
+          count: profile.followingCount,
+          onTap: () => _openFollowList(context, profile.id, isFollowers: false),
+        ),
       ],
+    );
+  }
+
+  void _openFollowList(BuildContext context, String userId, {required bool isFollowers}) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) => _FollowListSheet(userId: userId, isFollowers: isFollowers),
     );
   }
 }
@@ -473,25 +493,238 @@ class _StatsRow extends StatelessWidget {
 class _Stat extends StatelessWidget {
   final String label;
   final int    count;
-  const _Stat({required this.label, required this.count});
+  final VoidCallback? onTap;
+  const _Stat({required this.label, required this.count, this.onTap});
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Text(
-          count.toString(),
-          style: Theme.of(context)
-              .textTheme
-              .headlineMedium
-              ?.copyWith(fontWeight: FontWeight.w700),
+    final content = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      child: Column(
+        children: [
+          Text(
+            count.toString(),
+            style: Theme.of(context)
+                .textTheme
+                .headlineMedium
+                ?.copyWith(fontWeight: FontWeight.w700),
+          ),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                label,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: AppColors.textSecondary,
+                    ),
+              ),
+              if (onTap != null) ...[
+                const SizedBox(width: 2),
+                const Icon(Icons.keyboard_arrow_down_rounded,
+                    size: 14, color: AppColors.primary),
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
+
+    if (onTap == null) return content;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: content,
+    );
+  }
+}
+
+// ============================================================
+// Modale liste Abonnés / Abonnements avec recherche & désabonnement facile
+// ============================================================
+
+class _FollowListSheet extends ConsumerStatefulWidget {
+  final String userId;
+  final bool isFollowers;
+
+  const _FollowListSheet({
+    required this.userId,
+    required this.isFollowers,
+  });
+
+  @override
+  ConsumerState<_FollowListSheet> createState() => _FollowListSheetState();
+}
+
+class _FollowListSheetState extends ConsumerState<_FollowListSheet> {
+  List<UserProfile> _users = [];
+  bool _loading = true;
+  String _search = '';
+  final Set<String> _unfollowedIds = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() => _loading = true);
+    final list = widget.isFollowers
+        ? await FollowService.instance.getFollowers(widget.userId)
+        : await FollowService.instance.getFollowing(widget.userId);
+    if (mounted) {
+      setState(() {
+        _users = list;
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _toggleUnfollow(UserProfile target) async {
+    try {
+      final nowFollowing = await FollowService.instance.toggleFollow(target.id);
+      if (mounted) {
+        setState(() {
+          if (nowFollowing) {
+            _unfollowedIds.remove(target.id);
+          } else {
+            _unfollowedIds.add(target.id);
+          }
+        });
+        ref.read(authProvider.notifier).refreshProfile();
+      }
+    } catch (e) {
+      if (mounted) {
+        MobiSnackbar.error(context, 'Erreur : $e');
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final filtered = _users.where((u) {
+      if (_search.trim().isEmpty) return true;
+      final q = _search.trim().toLowerCase();
+      return u.displayName.toLowerCase().contains(q) ||
+          u.username.toLowerCase().contains(q);
+    }).toList();
+
+    return DraggableScrollableSheet(
+      initialChildSize: 0.65,
+      minChildSize: 0.4,
+      maxChildSize: 0.9,
+      expand: false,
+      builder: (context, scrollController) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+        child: Column(
+          children: [
+            Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: Colors.grey[350],
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              widget.isFollowers ? 'Mes Abonnés (${_users.length})' : 'Mes Abonnements (${_users.length})',
+              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    fontFamily: 'Poppins',
+                  ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              onChanged: (v) => setState(() => _search = v),
+              decoration: InputDecoration(
+                hintText: 'Rechercher un membre...',
+                prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                isDense: true,
+                contentPadding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Expanded(
+              child: _loading
+                  ? const Center(child: CircularProgressIndicator())
+                  : filtered.isEmpty
+                      ? Center(
+                          child: Text(
+                            widget.isFollowers
+                                ? 'Aucun abonné pour le moment.'
+                                : 'Vous ne suivez personne pour le moment.',
+                            style: const TextStyle(color: AppColors.textSecondary),
+                          ),
+                        )
+                      : ListView.separated(
+                          controller: scrollController,
+                          itemCount: filtered.length,
+                          separatorBuilder: (_, __) => const Divider(height: 1),
+                          itemBuilder: (context, index) {
+                            final u = filtered[index];
+                            final isUnfollowed = _unfollowedIds.contains(u.id);
+                            return ListTile(
+                              contentPadding: const EdgeInsets.symmetric(vertical: 4, horizontal: 4),
+                              leading: CircleAvatar(
+                                backgroundColor: AppColors.primarySurface,
+                                backgroundImage: u.avatarUrl != null
+                                    ? NetworkImage(u.avatarUrl!)
+                                    : null,
+                                child: u.avatarUrl == null
+                                    ? Text(
+                                        u.displayName.isNotEmpty
+                                            ? u.displayName[0].toUpperCase()
+                                            : 'M',
+                                        style: const TextStyle(
+                                          color: AppColors.primary,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      )
+                                    : null,
+                              ),
+                              title: Text(
+                                u.displayName,
+                                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+                              ),
+                              subtitle: Text(
+                                '@${u.username}',
+                                style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                              ),
+                              trailing: !widget.isFollowers
+                                  ? OutlinedButton(
+                                      style: OutlinedButton.styleFrom(
+                                        foregroundColor: isUnfollowed
+                                            ? AppColors.primary
+                                            : AppColors.error,
+                                        side: BorderSide(
+                                          color: isUnfollowed
+                                              ? AppColors.primary
+                                              : AppColors.error.withValues(alpha: 0.6),
+                                        ),
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 12, vertical: 6),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(12),
+                                        ),
+                                      ),
+                                      onPressed: () => _toggleUnfollow(u),
+                                      child: Text(
+                                        isUnfollowed ? 'Suivre' : 'Se désabonner',
+                                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                                      ),
+                                    )
+                                  : null,
+                            );
+                          },
+                        ),
+            ),
+          ],
         ),
-        Text(
-          label,
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: AppColors.textSecondary),
-        ),
-      ],
+      ),
     );
   }
 }

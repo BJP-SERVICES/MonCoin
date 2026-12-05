@@ -77,6 +77,10 @@ class NotificationsScreen extends ConsumerWidget {
                           if (notif.type == NotificationType.message &&
                               notif.data['conversation_id'] != null) {
                             context.push(RouteNames.chatPath(notif.data['conversation_id'] as String));
+                          } else if (notif.data['post_id'] != null) {
+                            context.go(RouteNames.home);
+                          } else if (notif.type == NotificationType.follow) {
+                            context.go(RouteNames.profile);
                           }
                         },
                         leading: _buildNotificationIcon(notif.type),

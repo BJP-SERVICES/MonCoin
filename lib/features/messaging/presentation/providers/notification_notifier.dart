@@ -1,4 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../../core/config/app_config.dart';
 import '../../../../shared/models/app_notification.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../data/services/notification_service.dart';
@@ -34,9 +36,43 @@ class NotificationsState {
 class NotificationsNotifier extends StateNotifier<NotificationsState> {
   NotificationsNotifier() : super(const NotificationsState()) {
     loadNotifications();
+    _subscribeRealtime();
   }
 
   final NotificationService _service = NotificationService.instance;
+  RealtimeChannel? _channel;
+
+  void _subscribeRealtime() {
+    if (!AppConfig.isConfigured) return;
+    try {
+      final client = Supabase.instance.client;
+      final user = client.auth.currentUser;
+      if (user == null) return;
+
+      _channel = client
+          .channel('public:notifications:${user.id}')
+          .onPostgresChanges(
+            event: PostgresChangeEvent.insert,
+            schema: 'public',
+            table: 'notifications',
+            filter: PostgresChangeFilter(
+              type: PostgresChangeFilterType.eq,
+              column: 'user_id',
+              value: user.id,
+            ),
+            callback: (_) {
+              loadNotifications();
+            },
+          )
+          .subscribe();
+    } catch (_) {}
+  }
+
+  @override
+  void dispose() {
+    _channel?.unsubscribe();
+    super.dispose();
+  }
 
   Future<void> loadNotifications() async {
     state = state.copyWith(isLoading: true, error: null);

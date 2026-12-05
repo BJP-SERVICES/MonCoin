@@ -123,16 +123,25 @@ class FollowService {
     try {
       final res = await client
           .from('followers')
-          .select('follower_id, profiles!followers_follower_id_fkey(*)')
+          .select('follower_id')
           .eq('following_id', userId)
           .timeout(const Duration(seconds: 5));
 
-      final list = res as List<dynamic>;
-      return list
-          .where((item) => item['profiles'] != null)
-          .map((item) => UserProfile.fromJson(
-                Map<String, dynamic>.from(item['profiles'] as Map),
-              ))
+      final ids = (res as List<dynamic>)
+          .map((e) => e['follower_id'] as String?)
+          .whereType<String>()
+          .toSet()
+          .toList();
+      if (ids.isEmpty) return [];
+
+      final profRes = await client
+          .from('profiles')
+          .select('*')
+          .inFilter('id', ids)
+          .timeout(const Duration(seconds: 5));
+
+      return (profRes as List<dynamic>)
+          .map((item) => UserProfile.fromJson(Map<String, dynamic>.from(item as Map)))
           .toList();
     } catch (_) {
       return [];
@@ -147,16 +156,25 @@ class FollowService {
     try {
       final res = await client
           .from('followers')
-          .select('following_id, profiles!followers_following_id_fkey(*)')
+          .select('following_id')
           .eq('follower_id', userId)
           .timeout(const Duration(seconds: 5));
 
-      final list = res as List<dynamic>;
-      return list
-          .where((item) => item['profiles'] != null)
-          .map((item) => UserProfile.fromJson(
-                Map<String, dynamic>.from(item['profiles'] as Map),
-              ))
+      final ids = (res as List<dynamic>)
+          .map((e) => e['following_id'] as String?)
+          .whereType<String>()
+          .toSet()
+          .toList();
+      if (ids.isEmpty) return [];
+
+      final profRes = await client
+          .from('profiles')
+          .select('*')
+          .inFilter('id', ids)
+          .timeout(const Duration(seconds: 5));
+
+      return (profRes as List<dynamic>)
+          .map((item) => UserProfile.fromJson(Map<String, dynamic>.from(item as Map)))
           .toList();
     } catch (_) {
       return [];

@@ -10,6 +10,7 @@ import '../../../../core/widgets/mobi_app_bar.dart';
 import '../../../../core/widgets/mobi_empty_state.dart';
 import '../../../../core/widgets/responsive_container.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
+import '../../../messaging/presentation/providers/chat_notifier.dart';
 import '../../../messaging/presentation/providers/notification_notifier.dart';
 import '../providers/feed_notifier.dart';
 import '../widgets/post_card.dart';
@@ -74,16 +75,27 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               );
             },
           ),
-          // Bouton Messagerie privée
-          IconButton(
-            icon: const Icon(Icons.chat_bubble_outline_rounded),
-            tooltip: 'Messages',
-            onPressed: () {
-              if (isAuth) {
-                context.push(RouteNames.conversations);
-              } else {
-                MemberActionSheet.show(context, featureTitle: 'la messagerie privée');
-              }
+          // Bouton Messagerie privée avec badge non lu
+          Consumer(
+            builder: (context, ref, _) {
+              final unreadMsgCount = isAuth ? ref.watch(unreadMessagesCountProvider) : 0;
+              return IconButton(
+                icon: Badge(
+                  isLabelVisible: unreadMsgCount > 0,
+                  label: Text('$unreadMsgCount', style: const TextStyle(fontSize: 10, color: Colors.white)),
+                  backgroundColor: AppColors.primary,
+                  child: const Icon(Icons.chat_bubble_outline_rounded),
+                ),
+                tooltip: 'Messages',
+                onPressed: () {
+                  if (isAuth) {
+                    ref.read(conversationsProvider.notifier).refresh();
+                    context.push(RouteNames.conversations);
+                  } else {
+                    MemberActionSheet.show(context, featureTitle: 'la messagerie privée');
+                  }
+                },
+              );
             },
           ),
           // Conformément au cahier des charges : pas de barre de recherche pour le visiteur
