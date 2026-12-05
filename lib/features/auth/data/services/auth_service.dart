@@ -68,8 +68,9 @@ class AuthService {
 
     // Flux OAuth Supabase standard (Web & fallback mobile)
     try {
-      // En mode Web, rediriger vers l'origine racine (compatible HashUrlStrategy & PKCE)
-      final redirectUrl = kIsWeb ? '${Uri.base.origin}/' : 'mobi://auth/callback';
+      // En mode Web, rediriger vers la racine de l'app (compatible Netlify / & GitHub Pages /MonCoin/)
+      final basePath = Uri.base.path.startsWith('/MonCoin') ? '/MonCoin/' : '/';
+      final redirectUrl = kIsWeb ? '${Uri.base.origin}$basePath' : 'mobi://auth/callback';
       await _client.auth.signInWithOAuth(
         OAuthProvider.google,
         redirectTo: redirectUrl,
@@ -87,7 +88,8 @@ class AuthService {
 
   // ── Réinitialisation du mot de passe ────────────────────────
   Future<void> resetPassword(String email) async {
-    final redirectUrl = kIsWeb ? '${Uri.base.origin}/' : 'mobi://auth/reset-password';
+    final basePath = Uri.base.path.startsWith('/MonCoin') ? '/MonCoin/' : '/';
+    final redirectUrl = kIsWeb ? '${Uri.base.origin}$basePath' : 'mobi://auth/reset-password';
     await _client.auth.resetPasswordForEmail(
       email.trim(),
       redirectTo: redirectUrl,
