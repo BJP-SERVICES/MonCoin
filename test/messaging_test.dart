@@ -160,11 +160,10 @@ void main() {
       expect(convs.first.lastMessage, isNotNull);
     });
 
-    test('NotificationService renvoie les notifications de démo si non connecté', () async {
+    test('NotificationService renvoie une liste vide si non connecté (pas de fausses notifications)', () async {
       final service = NotificationService.instance;
       final notifs = await service.getNotifications();
-      expect(notifs, isNotEmpty);
-      expect(notifs.any((n) => n.type == NotificationType.like), isTrue);
+      expect(notifs, isEmpty);
     });
 
     test('NotificationService calcul unread count', () async {

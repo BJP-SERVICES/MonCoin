@@ -95,9 +95,10 @@ class PostPodiumWidget extends StatelessWidget {
 
     return GestureDetector(
       onTap: () {
-        if (post.placeId != null && post.placeId!.isNotEmpty) {
-          context.push(RouteNames.placeDetailPath(post.placeId!));
-        }
+        final targetId = (post.placeId != null && post.placeId!.isNotEmpty)
+            ? post.placeId!
+            : post.id;
+        context.push(RouteNames.placeDetailPath(targetId));
       },
       child: Column(
         mainAxisSize: MainAxisSize.min,

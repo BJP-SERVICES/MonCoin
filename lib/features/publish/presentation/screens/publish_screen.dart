@@ -80,6 +80,7 @@ class _PublishScreenState extends ConsumerState<PublishScreen> {
               if (post != null && mounted) {
                 MobiSnackbar.success(context, 'Publication partagée avec succès !');
                 ref.read(publishProvider.notifier).reset();
+                ref.read(authProvider.notifier).refreshProfile();
                 context.go(RouteNames.home);
               }
             },

@@ -70,41 +70,69 @@ class NotificationService {
 
   SupabaseClient get _client => Supabase.instance.client;
 
-  /// Récupère la liste des notifications de l'utilisateur
+  /// Récupère la liste des notifications réelles de l'utilisateur
   Future<List<AppNotification>> getNotifications({int limit = 30}) async {
     final client = _clientSafe;
-    if (client == null) return sampleNotifications;
+    if (client == null || !AppConfig.isConfigured) return [];
 
     final user = client.auth.currentUser;
-    if (user == null) return sampleNotifications;
+    if (user == null) return [];
 
     try {
       final response = await client
           .from('notifications')
-          .select('*, profiles:sender_id(*)')
+          .select('*')
           .eq('user_id', user.id)
           .order('created_at', ascending: false)
           .limit(limit)
           .timeout(const Duration(seconds: 6));
 
-      final list = response as List<dynamic>;
-      if (list.isEmpty) return sampleNotifications;
-
-      return list
-          .map((json) => AppNotification.fromJson(Map<String, dynamic>.from(json as Map)))
+      final list = (response as List<dynamic>)
+          .map((e) => Map<String, dynamic>.from(e as Map))
           .toList();
+      if (list.isEmpty) return [];
+
+      // Enrichir avec les profils des expéditeurs sans jointure PostgREST directe
+      final senderIds = list
+          .map((n) => n['sender_id'] as String?)
+          .whereType<String>()
+          .toSet()
+          .toList();
+
+      final profilesMap = <String, Map<String, dynamic>>{};
+      if (senderIds.isNotEmpty) {
+        try {
+          final profRes = await client
+              .from('profiles')
+              .select('*')
+              .inFilter('id', senderIds)
+              .timeout(const Duration(seconds: 3));
+          for (final p in profRes as List<dynamic>) {
+            final map = Map<String, dynamic>.from(p as Map);
+            profilesMap[map['id'] as String] = map;
+          }
+        } catch (_) {}
+      }
+
+      return list.map((json) {
+        final sid = json['sender_id'] as String?;
+        if (sid != null && profilesMap.containsKey(sid)) {
+          json['profiles'] = profilesMap[sid];
+        }
+        return AppNotification.fromJson(json);
+      }).toList();
     } catch (_) {
-      return sampleNotifications;
+      return [];
     }
   }
 
   /// Récupère le nombre de notifications non lues
   Future<int> getUnreadCount() async {
     final client = _clientSafe;
-    if (client == null) return 2;
+    if (client == null || !AppConfig.isConfigured) return 0;
 
     final user = client.auth.currentUser;
-    if (user == null) return 2;
+    if (user == null) return 0;
 
     try {
       final response = await client

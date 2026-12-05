@@ -108,7 +108,9 @@ class _AuthenticatedProfileView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
-      body: CustomScrollView(
+      body: RefreshIndicator(
+        onRefresh: () => ref.read(authProvider.notifier).refreshProfile(),
+        child: CustomScrollView(
         slivers: [
           // ── AppBar avec avatar ─────────────────────────────────
           SliverAppBar(
@@ -330,6 +332,7 @@ class _AuthenticatedProfileView extends ConsumerWidget {
             ),
           ),
         ],
+      ),
       ),
     );
   }
@@ -602,6 +605,7 @@ class _UserPostsGridState extends ConsumerState<_UserPostsGrid> {
         });
       }
       ref.read(feedProvider.notifier).removePost(postId);
+      ref.read(authProvider.notifier).refreshProfile();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Publication supprimée avec succès.')),
@@ -618,6 +622,11 @@ class _UserPostsGridState extends ConsumerState<_UserPostsGrid> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<UserProfile?>(currentProfileProvider, (prev, next) {
+      if (prev?.postsCount != next?.postsCount || prev?.id != next?.id) {
+        _loadUserPosts();
+      }
+    });
     final currentProfile = ref.watch(currentProfileProvider);
     final isOwner = currentProfile?.id == widget.userId;
     final isAdmin = currentProfile != null &&

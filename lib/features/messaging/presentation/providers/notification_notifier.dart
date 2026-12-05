@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../shared/models/app_notification.dart';
+import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../data/services/notification_service.dart';
 
 class NotificationsState {
@@ -77,6 +78,8 @@ class NotificationsNotifier extends StateNotifier<NotificationsState> {
 
 final notificationsProvider =
     StateNotifierProvider<NotificationsNotifier, NotificationsState>((ref) {
+  // Recharger automatiquement quand l'état d'authentification change
+  ref.watch(authStatusProvider);
   return NotificationsNotifier();
 });
 

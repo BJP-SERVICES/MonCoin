@@ -242,13 +242,13 @@ class ExploreService {
 
   /// Récupère la fiche détaillée d'un lieu avec toutes ses publications et médias
   Future<PlaceDetails?> getPlaceDetails(String placeId) async {
-    // Vérifier d'abord dans les lieux d'exemple
+    // Vérifier d'abord dans les lieux d'exemple (évite une requête UUID invalide)
     final sample = sampleCameroonPlaces.where((p) => p.id == placeId).firstOrNull;
+    if (sample != null) {
+      return PlaceDetails(place: sample, posts: []);
+    }
 
     if (!AppConfig.isConfigured) {
-      if (sample != null) {
-        return PlaceDetails(place: sample, posts: []);
-      }
       return null;
     }
 

@@ -48,9 +48,15 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       final fragment = uri.fragment;
       final isOAuthCallback = location.contains('access_token') ||
           location.contains('refresh_token') ||
+          location.contains('token_type') ||
+          location.contains('expires_in') ||
+          location.contains('provider_token') ||
           location.contains('error_description') ||
+          location.contains('callback') ||
           fullUri.contains('access_token=') ||
           fullUri.contains('refresh_token=') ||
+          fullUri.contains('token_type=') ||
+          fullUri.contains('code=') ||
           uri.queryParameters.containsKey('code') ||
           fragment.contains('access_token') ||
           fragment.contains('refresh_token') ||
@@ -59,7 +65,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
 
       if (location.isEmpty ||
           location == '/' ||
-          (isOAuthCallback && location != RouteNames.splash)) {
+          location == '/index.html' ||
+          (isOAuthCallback && location != RouteNames.splash) ||
+          (state.error != null &&
+              (isOAuthCallback ||
+                  ref.read(authStatusProvider) == MobiAuthStatus.loading))) {
         return RouteNames.splash;
       }
 
@@ -199,11 +209,18 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     errorBuilder: (context, state) {
       final errUri = state.uri.toString();
       final baseUri = Uri.base.toString();
-      if (errUri.isEmpty ||
+      final isAuthLoading = ref.read(authStatusProvider) == MobiAuthStatus.loading;
+      if (isAuthLoading ||
+          errUri.isEmpty ||
           errUri == '/' ||
+          errUri == '/index.html' ||
           errUri.contains('access_token') ||
           errUri.contains('refresh_token') ||
+          errUri.contains('token_type') ||
+          errUri.contains('expires_in') ||
+          errUri.contains('provider_token') ||
           errUri.contains('code=') ||
+          errUri.contains('callback') ||
           errUri.contains('error_description') ||
           baseUri.contains('access_token') ||
           baseUri.contains('code=')) {

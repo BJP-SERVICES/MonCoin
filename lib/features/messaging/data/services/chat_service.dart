@@ -115,19 +115,29 @@ class ChatService {
 
       for (final convId in convIds) {
         try {
-          // Trouver l'autre participant
+          // Trouver l'autre participant (sans jointure profiles(*) directe qui échoue sous PostgREST)
           final otherPartRes = await _client
               .from('conversation_participants')
-              .select('user_id, profiles(*)')
+              .select('user_id')
               .eq('conversation_id', convId)
               .neq('user_id', user.id)
               .maybeSingle()
               .timeout(const Duration(seconds: 4));
 
-          if (otherPartRes == null || otherPartRes['profiles'] == null) continue;
+          if (otherPartRes == null || otherPartRes['user_id'] == null) continue;
+          final otherUserId = otherPartRes['user_id'] as String;
+
+          final otherProfileRes = await _client
+              .from('profiles')
+              .select()
+              .eq('id', otherUserId)
+              .maybeSingle()
+              .timeout(const Duration(seconds: 4));
+
+          if (otherProfileRes == null) continue;
 
           final otherProfile = UserProfile.fromJson(
-            Map<String, dynamic>.from(otherPartRes['profiles'] as Map),
+            Map<String, dynamic>.from(otherProfileRes as Map),
           );
 
           // Récupérer le dernier message
@@ -172,9 +182,13 @@ class ChatService {
       conversations.sort((a, b) => b.lastMessageAt.compareTo(a.lastMessageAt));
       return conversations;
     } catch (_) {
-      return sampleConversations;
+      return [];
     }
   }
+
+  static final RegExp _uuidRegex = RegExp(
+    r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+  );
 
   /// Récupère ou crée une conversation avec un autre utilisateur
   Future<String> getOrCreateConversation(String otherUserId) async {
@@ -187,8 +201,30 @@ class ChatService {
       throw Exception('Impossible de créer une conversation avec soi-même.');
     }
 
+    if (!_uuidRegex.hasMatch(otherUserId)) {
+      throw Exception('Cet auteur est un compte de démonstration.');
+    }
+
     try {
-      // 1. Chercher si une conversation commune existe déjà
+      // 1. Tenter via le RPC atomique (sans récursion RLS)
+      try {
+        final rpcRes = await _client
+            .rpc('get_or_create_conversation', params: {'p_other_user_id': otherUserId})
+            .timeout(const Duration(seconds: 5));
+        if (rpcRes is String && rpcRes.isNotEmpty) {
+          return rpcRes;
+        }
+      } on PostgrestException catch (rpcErr) {
+        // Si la fonction RPC n'est pas encore déployée, continuer avec le fallback
+        final msg = rpcErr.message.toLowerCase();
+        if (!msg.contains('could not find the function') &&
+            rpcErr.code != 'PGRST202' &&
+            rpcErr.code != '42883') {
+          rethrow;
+        }
+      }
+
+      // 2. Fallback : chercher si une conversation commune existe déjà
       final myConvs = await _client
           .from('conversation_participants')
           .select('conversation_id')
@@ -211,19 +247,24 @@ class ChatService {
         }
       }
 
-      // 2. Créer une nouvelle conversation avec UUID généré côté client
-      //    pour éviter le .select() qui déclenche la politique RLS SELECT
-      //    (celle-ci exige d'être participant, mais on ne l'est pas encore).
+      // 3. Créer une nouvelle conversation avec UUID généré côté client
       final convId = const Uuid().v4();
       await _client.from('conversations').insert({'id': convId});
 
-      // 3. Ajouter les 2 participants
+      // 4. Ajouter les 2 participants
       await _client.from('conversation_participants').insert([
         {'conversation_id': convId, 'user_id': user.id},
         {'conversation_id': convId, 'user_id': otherUserId},
       ]);
 
       return convId;
+    } on PostgrestException catch (e) {
+      if (e.code == '42P17' || e.message.contains('infinite recursion')) {
+        throw Exception(
+          'Messagerie en cours de mise à jour (RLS). Exécutez la migration 013_fix_messaging_rls_and_rpc.sql sur Supabase.',
+        );
+      }
+      throw Exception('Erreur serveur messagerie : ${e.message}');
     } catch (e) {
       throw Exception('Impossible de démarrer la conversation : $e');
     }
@@ -239,21 +280,50 @@ class ChatService {
     try {
       final response = await _client
           .from('messages')
-          .select('*, profiles(*)')
+          .select('*')
           .eq('conversation_id', conversationId)
           .order('created_at', ascending: true)
           .limit(limit)
           .timeout(const Duration(seconds: 6));
 
-      final list = response as List<dynamic>;
+      final list = (response as List<dynamic>)
+          .map((e) => Map<String, dynamic>.from(e as Map))
+          .toList();
+
+      // Enrichir avec les profils expéditeurs sans jointure PostgREST
+      final senderIds = list
+          .map((m) => m['sender_id'] as String?)
+          .whereType<String>()
+          .toSet()
+          .toList();
+
+      final profilesMap = <String, Map<String, dynamic>>{};
+      if (senderIds.isNotEmpty) {
+        try {
+          final profRes = await _client
+              .from('profiles')
+              .select('*')
+              .inFilter('id', senderIds)
+              .timeout(const Duration(seconds: 3));
+          for (final p in profRes as List<dynamic>) {
+            final map = Map<String, dynamic>.from(p as Map);
+            profilesMap[map['id'] as String] = map;
+          }
+        } catch (_) {}
+      }
+
       return list.map((json) {
+        final sid = json['sender_id'] as String?;
+        if (sid != null && profilesMap.containsKey(sid)) {
+          json['profiles'] = profilesMap[sid];
+        }
         return ChatMessage.fromJson(
-          Map<String, dynamic>.from(json as Map),
+          json,
           currentUserId: currentUserId,
         );
       }).toList();
     } catch (_) {
-      return sampleMessages;
+      return currentUserId != null ? [] : sampleMessages;
     }
   }
 
@@ -284,7 +354,7 @@ class ChatService {
           'sender_id': user.id,
           'content': content.trim(),
         })
-        .select('*, profiles(*)')
+        .select('*')
         .single();
 
     return ChatMessage.fromJson(
