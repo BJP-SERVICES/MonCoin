@@ -3,7 +3,8 @@ class RouteNames {
   RouteNames._();
 
   // === RACINE ===
-  static const String splash = '/splash';
+  static const String splash     = '/splash';
+  static const String onboarding = '/onboarding';
 
   // === AUTH ===
   static const String signIn        = '/auth/signin';

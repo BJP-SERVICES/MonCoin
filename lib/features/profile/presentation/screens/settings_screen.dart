@@ -627,6 +627,31 @@ class SettingsScreen extends ConsumerWidget {
                   trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14),
                   onTap: () => _openCall(context),
                 ),
+                const Divider(height: 1, indent: 56),
+
+                // Revoir le tutoriel vocal interactif
+                ListTile(
+                  leading: Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: AppColors.secondary.withValues(alpha: 0.12),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(Icons.play_circle_outline_rounded, color: AppColors.secondary, size: 20),
+                  ),
+                  title: Text(
+                    isEnglish ? 'Replay App Tutorial' : 'Revoir le tutoriel (Guide vocal)',
+                    style: const TextStyle(fontWeight: FontWeight.w600, fontFamily: 'Poppins'),
+                  ),
+                  subtitle: Text(
+                    isEnglish
+                        ? 'Interactive guide: locations, posts & messaging'
+                        : 'Guide interactif : localisation, publication & messages',
+                    style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                  ),
+                  trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14),
+                  onTap: () => context.push('${RouteNames.onboarding}?replay=1'),
+                ),
               ],
             ),
           ),

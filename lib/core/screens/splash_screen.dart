@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lottie/lottie.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../constants/app_colors.dart';
 import '../constants/app_strings.dart';
 import '../router/route_names.dart';
 import '../widgets/mobi_logo.dart';
+import 'onboarding_screen.dart';
 import '../../features/auth/presentation/providers/auth_providers.dart';
 import '../../features/auth/presentation/providers/auth_notifier.dart';
 
@@ -81,7 +83,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
     _doNavigate(authStatus);
   }
 
-  void _doNavigate(MobiAuthStatus status) {
+  Future<void> _doNavigate(MobiAuthStatus status) async {
     if (_hasNavigated || !mounted) return;
     _hasNavigated = true;
 
@@ -92,16 +94,27 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
               )
             : null);
 
+    bool showOnboarding = false;
+    if (status != MobiAuthStatus.needsSetup &&
+        (oauthError == null || oauthError.isEmpty)) {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        showOnboarding = !(prefs.getBool(kOnboardingSeenKey) ?? false);
+      } catch (_) {}
+    }
+
+    if (!mounted) return;
+
     switch (status) {
       case MobiAuthStatus.authenticated:
-        context.go(RouteNames.home);
+        context.go(showOnboarding ? RouteNames.onboarding : RouteNames.home);
       case MobiAuthStatus.needsSetup:
         context.go(RouteNames.setupProfile);
       case MobiAuthStatus.suspended:
       case MobiAuthStatus.banned:
       case MobiAuthStatus.visitor:
       case MobiAuthStatus.loading:
-        context.go(RouteNames.home);
+        context.go(showOnboarding ? RouteNames.onboarding : RouteNames.home);
         if (oauthError != null && oauthError.isNotEmpty) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
             final messenger = ScaffoldMessenger.maybeOf(context);
