@@ -1,24 +1,12 @@
-name: Deploy MonCoin (Web + APK) to GitHub Pages
+name: Deploy MonCoin (Web + APK) to Netlify
 
 on:
   push:
     branches: ["main"]
   workflow_dispatch:
 
-permissions:
-  contents: read
-  pages: write
-  id-token: write
-
-concurrency:
-  group: "pages"
-  cancel-in-progress: false
-
 jobs:
   build_and_deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
 
     steps:
@@ -40,8 +28,8 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Build Flutter Web (GitHub Pages /MonCoin/)
-        run: flutter build web --release --no-web-resources-cdn --base-href "/MonCoin/"
+      - name: Build Flutter Web (Netlify /)
+        run: flutter build web --release --no-web-resources-cdn --base-href "/"
 
       - name: Build Android APK (Release)
         continue-on-error: true
@@ -49,23 +37,21 @@ jobs:
           chmod +x android/gradlew
           flutter build apk --release
 
-      - name: Package APK & SPA fallback into build/web
+      - name: Package APK & Netlify _redirects into build/web
         run: |
           if [ -f "build/app/outputs/flutter-apk/app-release.apk" ]; then
             mkdir -p build/web/downloads
             cp build/app/outputs/flutter-apk/app-release.apk build/web/downloads/MonCoin.apk
           fi
-          cp build/web/index.html build/web/404.html
-          touch build/web/.nojekyll
+          cp web/_redirects build/web/_redirects
 
-      - name: Setup Pages
-        uses: actions/configure-pages@v5
-
-      - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
+      - name: Deploy to Netlify (moncoin-biyogmam-test)
+        uses: nwtgck/actions-netlify@v3.0
         with:
-          path: 'build/web'
-
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+          publish-dir: './build/web'
+          production-deploy: true
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          deploy-message: "Deploy MonCoin Web + APK (${{ github.sha }})"
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
