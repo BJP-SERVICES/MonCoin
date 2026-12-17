@@ -1,8 +1,11 @@
+import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:video_player/video_player.dart';
@@ -1149,8 +1152,26 @@ class _MapLocationPickerModal extends StatefulWidget {
   State<_MapLocationPickerModal> createState() => _MapLocationPickerModalState();
 }
 
+class _MapSearchResult {
+  final String displayName;
+  final double lat;
+  final double lon;
+
+  const _MapSearchResult({
+    required this.displayName,
+    required this.lat,
+    required this.lon,
+  });
+}
+
 class _MapLocationPickerModalState extends State<_MapLocationPickerModal> {
+  final MapController _mapController = MapController();
+  final TextEditingController _searchCtrl = TextEditingController();
+  Timer? _debounce;
   late LatLng _picked;
+  bool _isSearching = false;
+  List<_MapSearchResult> _results = [];
+  String? _searchError;
 
   @override
   void initState() {
@@ -1159,8 +1180,102 @@ class _MapLocationPickerModalState extends State<_MapLocationPickerModal> {
   }
 
   @override
+  void dispose() {
+    _debounce?.cancel();
+    _searchCtrl.dispose();
+    _mapController.dispose();
+    super.dispose();
+  }
+
+  void _onSearchChanged(String value) {
+    _debounce?.cancel();
+    if (value.trim().length < 2) {
+      setState(() {
+        _results = [];
+        _searchError = null;
+      });
+      return;
+    }
+    _debounce = Timer(const Duration(milliseconds: 450), () {
+      _performSearch(value.trim());
+    });
+  }
+
+  Future<void> _performSearch(String rawQuery) async {
+    if (rawQuery.isEmpty) return;
+    setState(() {
+      _isSearching = true;
+      _searchError = null;
+    });
+
+    try {
+      // Favoriser le Cameroun (+ ville sélectionnée si besoin)
+      final queryWithCity = rawQuery.toLowerCase().contains(widget.cityName.toLowerCase())
+          ? rawQuery
+          : '$rawQuery, ${widget.cityName}';
+
+      var list = await _queryNominatim(queryWithCity);
+      if (list.isEmpty && queryWithCity != rawQuery) {
+        list = await _queryNominatim(rawQuery);
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _results = list;
+        _isSearching = false;
+        _searchError = list.isEmpty ? 'Aucun lieu trouvé pour "$rawQuery".' : null;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isSearching = false;
+        _searchError = 'Recherche indisponible. Vérifiez votre connexion.';
+      });
+    }
+  }
+
+  Future<List<_MapSearchResult>> _queryNominatim(String query) async {
+    final uri = Uri.https('nominatim.openstreetmap.org', '/search', {
+      'q': query,
+      'format': 'json',
+      'countrycodes': 'cm',
+      'limit': '6',
+      'accept-language': 'fr',
+    });
+    final res = await http.get(uri, headers: {
+      'User-Agent': 'MonCoinApp/1.0 (https://moncoin-biyogmam-test.netlify.app)',
+    }).timeout(const Duration(seconds: 6));
+
+    if (res.statusCode != 200) return [];
+    final data = jsonDecode(res.body) as List<dynamic>;
+    return data
+        .map((e) {
+          final map = e as Map<String, dynamic>;
+          final lat = double.tryParse(map['lat']?.toString() ?? '');
+          final lon = double.tryParse(map['lon']?.toString() ?? '');
+          final name = map['display_name']?.toString() ?? '';
+          if (lat == null || lon == null || name.isEmpty) return null;
+          return _MapSearchResult(displayName: name, lat: lat, lon: lon);
+        })
+        .whereType<_MapSearchResult>()
+        .toList();
+  }
+
+  void _selectResult(_MapSearchResult item) {
+    final target = LatLng(item.lat, item.lon);
+    setState(() {
+      _picked = target;
+      _results = [];
+      _searchError = null;
+      _searchCtrl.text = item.displayName.split(',').first;
+    });
+    _mapController.move(target, 16.0);
+    FocusScope.of(context).unfocus();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final h = MediaQuery.of(context).size.height * 0.78;
+    final h = MediaQuery.of(context).size.height * 0.84;
     return Container(
       height: h,
       decoration: const BoxDecoration(
@@ -1170,7 +1285,7 @@ class _MapLocationPickerModalState extends State<_MapLocationPickerModal> {
       child: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 12, 10),
+            padding: const EdgeInsets.fromLTRB(16, 14, 12, 8),
             child: Row(
               children: [
                 const Icon(Icons.pin_drop_rounded, color: AppColors.primary),
@@ -1188,7 +1303,7 @@ class _MapLocationPickerModalState extends State<_MapLocationPickerModal> {
                         ),
                       ),
                       Text(
-                        'Touchez la carte pour placer le repère (${widget.cityName})',
+                        'Recherchez un repère (carrefour, quartier) ou touchez la carte (${widget.cityName})',
                         style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
                       ),
                     ],
@@ -1201,15 +1316,65 @@ class _MapLocationPickerModalState extends State<_MapLocationPickerModal> {
               ],
             ),
           ),
+
+          // ── Barre de recherche de lieu / carrefour connu ──────────
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+            child: TextField(
+              controller: _searchCtrl,
+              textInputAction: TextInputAction.search,
+              onChanged: _onSearchChanged,
+              onSubmitted: (v) => _performSearch(v.trim()),
+              decoration: InputDecoration(
+                hintText: 'Ex: Carrefour Bastos, Akwa, Bonapriso...',
+                hintStyle: const TextStyle(fontSize: 13),
+                prefixIcon: const Icon(Icons.search_rounded, color: AppColors.primary),
+                suffixIcon: _isSearching
+                    ? const Padding(
+                        padding: EdgeInsets.all(12),
+                        child: SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                      )
+                    : (_searchCtrl.text.isNotEmpty
+                        ? IconButton(
+                            icon: const Icon(Icons.clear_rounded, size: 18),
+                            onPressed: () {
+                              _searchCtrl.clear();
+                              setState(() {
+                                _results = [];
+                                _searchError = null;
+                              });
+                            },
+                          )
+                        : null),
+                filled: true,
+                fillColor: AppColors.surfaceVariant,
+                isDense: true,
+                contentPadding: const EdgeInsets.symmetric(vertical: 11, horizontal: 12),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: BorderSide.none,
+                ),
+              ),
+            ),
+          ),
+
           Expanded(
             child: Stack(
               children: [
                 FlutterMap(
+                  mapController: _mapController,
                   options: MapOptions(
                     initialCenter: widget.initialCenter,
                     initialZoom: 13.5,
                     onTap: (_, latLng) {
-                      setState(() => _picked = latLng);
+                      setState(() {
+                        _picked = latLng;
+                        _results = [];
+                      });
                     },
                   ),
                   children: [
@@ -1233,6 +1398,57 @@ class _MapLocationPickerModalState extends State<_MapLocationPickerModal> {
                     ),
                   ],
                 ),
+
+                // ── Liste des résultats de recherche au-dessus de la carte ──
+                if (_results.isNotEmpty || _searchError != null)
+                  Positioned(
+                    top: 8,
+                    left: 12,
+                    right: 12,
+                    child: Material(
+                      elevation: 6,
+                      borderRadius: BorderRadius.circular(14),
+                      color: Colors.white,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxHeight: 230),
+                        child: _searchError != null
+                            ? Padding(
+                                padding: const EdgeInsets.all(14),
+                                child: Text(
+                                  _searchError!,
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: AppColors.textSecondary,
+                                  ),
+                                ),
+                              )
+                            : ListView.separated(
+                                shrinkWrap: true,
+                                itemCount: _results.length,
+                                separatorBuilder: (_, __) => const Divider(height: 1),
+                                itemBuilder: (context, idx) {
+                                  final item = _results[idx];
+                                  return ListTile(
+                                    dense: true,
+                                    leading: const Icon(
+                                      Icons.place_outlined,
+                                      color: AppColors.primary,
+                                      size: 20,
+                                    ),
+                                    title: Text(
+                                      item.displayName,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(fontSize: 12.5),
+                                    ),
+                                    onTap: () => _selectResult(item),
+                                  );
+                                },
+                              ),
+                      ),
+                    ),
+                  ),
+
                 Positioned(
                   bottom: 16,
                   left: 16,
