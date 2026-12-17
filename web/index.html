@@ -22,21 +22,43 @@
   <meta name="description" content="MonCoin : découverte des meilleurs lieux, restaurants et loisirs au Cameroun.">
   <meta name="theme-color" content="#0D1117">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="MonCoin">
-  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="apple-touch-icon" sizes="192x192" href="icons/Icon-192.png">
+  <link rel="apple-touch-icon" sizes="512x512" href="icons/Icon-512.png">
   <link rel="manifest" href="manifest.json">
   <style>
-    /* Écran de chargement immédiat MonCoin (sobre, rapide et compatible Apple Safari) */
+    /* Plein écran dynamique mobile (100dvh / 100vw, Edge-to-Edge, Standalone PWA) */
+    :root {
+      --sat: env(safe-area-inset-top, 0px);
+      --sab: env(safe-area-inset-bottom, 0px);
+      --sal: env(safe-area-inset-left, 0px);
+      --sar: env(safe-area-inset-right, 0px);
+    }
     html, body {
       margin: 0;
       padding: 0;
-      width: 100%;
-      height: 100%;
+      width: 100vw;
+      height: 100dvh;
+      min-height: 100dvh;
+      max-width: 100vw;
       background: #0D1117;
       overflow: hidden;
+      overscroll-behavior: none;
+      -webkit-tap-highlight-color: transparent;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    flt-glass-pane,
+    flutter-view {
+      position: fixed !important;
+      inset: 0 !important;
+      width: 100vw !important;
+      height: 100dvh !important;
+      margin: 0 !important;
+      padding: 0 !important;
     }
     #mobi-loader {
       position: fixed;

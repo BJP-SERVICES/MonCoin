@@ -11,18 +11,21 @@ import 'core/services/cache_sync_service.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // ── Orientation portrait uniquement ──────────────────────────
+  // ── Mode plein écran Edge-to-Edge & orientations ───────────────
+  await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   await SystemChrome.setPreferredOrientations([
     DeviceOrientation.portraitUp,
     DeviceOrientation.portraitDown,
+    DeviceOrientation.landscapeLeft,
+    DeviceOrientation.landscapeRight,
   ]);
 
   // ── Style de la barre d'état ──────────────────────────────────
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(
-      statusBarColor:                   Colors.transparent,
-      statusBarIconBrightness:          Brightness.dark,
-      systemNavigationBarColor:         Colors.white,
+      statusBarColor:                    Colors.transparent,
+      statusBarIconBrightness:           Brightness.dark,
+      systemNavigationBarColor:          Colors.transparent,
       systemNavigationBarIconBrightness: Brightness.dark,
     ),
   );

@@ -1,12 +1,15 @@
 {
+    "id": "/",
     "name": "MonCoin — Découverte & Vie au Cameroun",
     "short_name": "MonCoin",
-    "start_url": ".",
+    "start_url": "/",
+    "scope": "/",
     "display": "standalone",
-    "background_color": "#0F0F1A",
+    "display_override": ["standalone", "fullscreen"],
+    "background_color": "#0D1117",
     "theme_color": "#FF6B35",
     "description": "Découverte des meilleurs lieux, restaurants et loisirs au Cameroun.",
-    "orientation": "portrait-primary",
+    "orientation": "any",
     "prefer_related_applications": false,
     "icons": [
         {

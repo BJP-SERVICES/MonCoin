@@ -39,10 +39,14 @@ class ConversationsNotifier extends StateNotifier<ConversationsState> {
   ConversationsNotifier() : super(const ConversationsState()) {
     loadConversations();
     _subscribeRealtime();
+    _pollTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+      loadConversations(silent: true);
+    });
   }
 
   final ChatService _service = ChatService.instance;
   RealtimeChannel? _channel;
+  Timer? _pollTimer;
 
   void _subscribeRealtime() {
     if (!AppConfig.isConfigured) return;
@@ -54,14 +58,11 @@ class ConversationsNotifier extends StateNotifier<ConversationsState> {
       _channel = client
           .channel('public:messages:conv_${user.id}')
           .onPostgresChanges(
-            event: PostgresChangeEvent.insert,
+            event: PostgresChangeEvent.all,
             schema: 'public',
             table: 'messages',
-            callback: (payload) {
-              final senderId = payload.newRecord['sender_id'] as String?;
-              if (senderId != user.id) {
-                loadConversations();
-              }
+            callback: (_) {
+              loadConversations(silent: true);
             },
           )
           .subscribe();
@@ -70,20 +71,27 @@ class ConversationsNotifier extends StateNotifier<ConversationsState> {
 
   @override
   void dispose() {
+    _pollTimer?.cancel();
     _channel?.unsubscribe();
     super.dispose();
   }
 
-  Future<void> loadConversations() async {
-    state = state.copyWith(isLoading: true, error: null);
+  Future<void> loadConversations({bool silent = false}) async {
+    if (!silent) {
+      state = state.copyWith(isLoading: true, error: null);
+    }
     try {
       final list = await _service.getConversations();
-      state = state.copyWith(conversations: list, isLoading: false);
+      if (mounted) {
+        state = state.copyWith(conversations: list, isLoading: false);
+      }
     } catch (e) {
-      state = state.copyWith(
-        isLoading: false,
-        error: 'Impossible de charger vos conversations.',
-      );
+      if (!silent && mounted) {
+        state = state.copyWith(
+          isLoading: false,
+          error: 'Impossible de charger vos conversations.',
+        );
+      }
     }
   }
 

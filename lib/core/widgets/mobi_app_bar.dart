@@ -31,15 +31,16 @@ class MobiAppBar extends StatelessWidget implements PreferredSizeWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return AppBar(
+      toolbarHeight: 50,
       leading: leading,
       centerTitle: centerTitle,
       title: showLogo
-          ? MobiLogo.horizontal(size: 32, isDark: isDark)
+          ? MobiLogo.horizontal(size: 26, isDark: isDark)
           : (title != null ? Text(title!) : null),
       actions: actions,
     );
   }
 
   @override
-  Size get preferredSize => const Size.fromHeight(kToolbarHeight);
+  Size get preferredSize => const Size.fromHeight(50);
 }
